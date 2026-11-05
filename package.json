@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "validate-assets": "node scripts/validate-assets.mjs",
+    "asset-coverage": "node scripts/asset-coverage.mjs",
     "test": "node scripts/validate-assets.mjs && vitest run",
     "normalize-assets": "node scripts/normalize-assets.mjs",
     "make-battlemap-set": "node scripts/make-battlemap-set.mjs"

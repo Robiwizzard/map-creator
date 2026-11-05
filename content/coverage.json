@@ -1,0 +1,695 @@
+{
+  "_comment": "Coverage requirements for the gap report (spec 4.4). A check counts manifest entries by category (any of), tagsAny (at least one), tagsNone (none) and biome (entry.biomes must list it; 'any' does not count). It passes at count >= min; max is the useful upper bound and is only shown in the report. placeholderPacks lists self-made stand-in packs under content/ so the report can tell placeholder from real art.",
+  "placeholderPacks": ["dev-placeholder", "painterly-placeholder"],
+  "sections": [
+    {
+      "id": "biomes",
+      "title": "Biomes",
+      "rows": [
+        {
+          "id": "temperate-forest",
+          "label": "Temperate forest",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "temperate-forest",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "temperate-forest",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "temperate-forest",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "grassland",
+          "label": "Grassland",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "grassland",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "grassland",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "grassland",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "hills-mountains",
+          "label": "Hills & mountains",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "hills-mountains",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "hills-mountains",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "hills-mountains",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "desert",
+          "label": "Desert",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "desert",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "desert",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "desert",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "swamp",
+          "label": "Swamp",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "swamp",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "swamp",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "swamp",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "tundra-snow",
+          "label": "Tundra / snow",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "tundra-snow",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "tundra-snow",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "tundra-snow",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "jungle",
+          "label": "Jungle",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "jungle",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "jungle",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "jungle",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "coast-sea",
+          "label": "Coast / sea",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "coast-sea",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "coast-sea",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "coast-sea",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "volcanic",
+          "label": "Volcanic",
+          "checks": [
+            {
+              "label": "Ground textures",
+              "categories": ["floor"],
+              "biome": "volcanic",
+              "min": 1
+            },
+            {
+              "label": "Nature props",
+              "categories": ["nature"],
+              "biome": "volcanic",
+              "min": 5,
+              "max": 15
+            },
+            {
+              "label": "World symbol",
+              "categories": ["symbol"],
+              "biome": "volcanic",
+              "tagsAny": ["ink"],
+              "tagsNone": ["resource"],
+              "min": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settlements",
+      "title": "Settlements",
+      "rows": [
+        {
+          "id": "hamlet",
+          "label": "Hamlet",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["hamlet"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        },
+        {
+          "id": "village",
+          "label": "Village",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["village"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        },
+        {
+          "id": "town",
+          "label": "Town",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["town"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        },
+        {
+          "id": "city",
+          "label": "City",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["city"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        },
+        {
+          "id": "capital",
+          "label": "Capital",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["capital"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        },
+        {
+          "id": "port",
+          "label": "Port",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["port", "harbor"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        },
+        {
+          "id": "fortress-castle",
+          "label": "Fortress / castle",
+          "checks": [
+            {
+              "label": "Settlement symbol",
+              "categories": ["symbol"],
+              "tagsAny": ["castle", "fort"],
+              "tagsNone": ["marker-icon", "resource"],
+              "min": 1
+            },
+            {
+              "label": "Wall/gate pieces",
+              "categories": ["symbol", "object"],
+              "tagsAny": ["wall", "gate", "palisade"],
+              "tagsNone": ["marker-icon"],
+              "min": 1
+            },
+            {
+              "label": "Roof styles",
+              "categories": ["object", "decoration", "symbol"],
+              "tagsAny": ["roof"],
+              "min": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sites",
+      "title": "Buildings and sites",
+      "rows": [
+        {
+          "id": "house",
+          "label": "House",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["bedroom", "kitchen", "dining"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["wood", "planks", "interior"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["wood", "plaster"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "tavern-inn",
+          "label": "Tavern / inn",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["tavern"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["tavern", "wood"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["wood", "brick", "plaster"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "shop-smithy",
+          "label": "Shop / smithy",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["shop", "smithy"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["smithy", "stone", "wood"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["stone", "brick", "wood"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "temple",
+          "label": "Temple",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["temple"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["temple", "stone"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["stone", "brick"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "keep-hall",
+          "label": "Keep hall",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["hall"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["hall", "flagstone"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["stone", "brick"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "dungeon",
+          "label": "Dungeon",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["dungeon", "prison", "cell", "torture"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["stone", "flagstone"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["stone", "brick"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "cave",
+          "label": "Cave",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["cave", "stalagmite"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["cave", "rock", "dirt"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["cave", "wall-style-cave"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "forest-clearing",
+          "label": "Forest clearing",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["nature", "object"],
+              "tagsAny": ["tree", "bush", "stump", "log", "boulder"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["grass", "dirt"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "road",
+          "label": "Road",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["road", "cart", "signpost", "milestone"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["road", "cobble", "street", "dirt"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "ruins",
+          "label": "Ruins",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["ruins", "rubble", "pillar", "broken"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["stone", "cobble"],
+              "min": 1
+            },
+            {
+              "label": "Wall textures",
+              "categories": ["wall"],
+              "tagsAny": ["stone", "brick"],
+              "min": 1
+            }
+          ]
+        },
+        {
+          "id": "camp",
+          "label": "Camp",
+          "checks": [
+            {
+              "label": "Furniture/props",
+              "categories": ["object"],
+              "tagsAny": ["tent", "campfire", "camp", "bedroll"],
+              "min": 3
+            },
+            {
+              "label": "Floor textures",
+              "categories": ["floor"],
+              "tagsAny": ["grass", "dirt"],
+              "min": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
