@@ -110,3 +110,12 @@ body,
   vertical-align: middle;
   background: #f1e7d0;
 }
+
+.background-warning {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  background: #8a2b20;
+  color: #f1e7d0;
+}

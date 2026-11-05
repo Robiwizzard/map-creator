@@ -57,6 +57,13 @@ export interface Marker {
   visibility: Visibility;
 }
 
+/** Imported background image, stored relative to the project folder. Size is in grid cells. */
+export interface Background {
+  file: string;
+  widthCells: number;
+  heightCells: number;
+}
+
 export interface MapDoc {
   version: number;
   id: string;
@@ -68,4 +75,5 @@ export interface MapDoc {
   grid: Grid;
   levels: Level[];
   markers: Marker[];
+  background?: Background;
 }

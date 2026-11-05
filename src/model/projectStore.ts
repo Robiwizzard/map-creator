@@ -2,6 +2,8 @@
 export interface ProjectStore {
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
+  readBinary(path: string): Promise<Uint8Array>;
+  writeBinary(path: string, data: Uint8Array): Promise<void>;
   /** Create a directory (and parents). No error if it already exists. */
   mkdir(path: string): Promise<void>;
   exists(path: string): Promise<boolean>;
@@ -13,6 +15,7 @@ export interface ProjectStore {
 
 export class MemoryProjectStore implements ProjectStore {
   readonly files = new Map<string, string>();
+  readonly binaries = new Map<string, Uint8Array>();
   readonly dirs = new Set<string>();
 
   async readText(path: string): Promise<string> {
@@ -23,14 +26,23 @@ export class MemoryProjectStore implements ProjectStore {
   async writeText(path: string, text: string): Promise<void> {
     this.files.set(path, text);
   }
+  async readBinary(path: string): Promise<Uint8Array> {
+    const data = this.binaries.get(path);
+    if (data === undefined) throw new Error(`File not found: ${path}`);
+    return data;
+  }
+  async writeBinary(path: string, data: Uint8Array): Promise<void> {
+    this.binaries.set(path, data);
+  }
   async mkdir(path: string): Promise<void> {
     this.dirs.add(path);
   }
   async exists(path: string): Promise<boolean> {
-    return this.files.has(path) || this.dirs.has(path);
+    return this.files.has(path) || this.binaries.has(path) || this.dirs.has(path);
   }
   async remove(path: string): Promise<void> {
     this.files.delete(path);
+    this.binaries.delete(path);
   }
   async list(path: string): Promise<string[]> {
     const prefix = `${path}/`;

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
+import { readFile } from '@tauri-apps/plugin-fs';
 import { t } from '../i18n';
 import { MapCanvas } from '../render/MapCanvas';
 import { MapTree } from './MapTree';
 import { GridSettings } from './GridSettings';
+import { BackgroundSettings } from './BackgroundSettings';
+import { importBackgroundInSession, scaleBackgroundInSession } from '../model/background';
 import {
   createMap,
   deleteMapInSession,
@@ -109,6 +112,20 @@ export function App() {
 
   const onSetGrid = (grid: Grid) => {
     if (activeId) void run((s) => setGridInSession(s, activeId, grid));
+  };
+
+  const onImportBackground = async () => {
+    if (!activeId) return;
+    const path = await open({
+      filters: [{ name: t('background.import'), extensions: ['png', 'jpg', 'jpeg'] }],
+    });
+    if (typeof path !== 'string') return;
+    await run(async (s) => {
+      await importBackgroundInSession(s, activeId, path, await readFile(path));
+    });
+  };
+  const onScaleBackground = (w: number) => {
+    if (activeId) void run((s) => scaleBackgroundInSession(s, activeId, w));
   };
 
   useEffect(() => {
@@ -238,10 +255,24 @@ export function App() {
               onDelete={(id) => void onDeleteMap(id)}
             />
             {activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
+            {activeDoc && (
+              <BackgroundSettings
+                background={activeDoc.background}
+                onImport={() => void onImportBackground()}
+                onScale={onScaleBackground}
+              />
+            )}
           </div>
         )}
         <main aria-label={t('app.canvasLabel')}>
-          {activeDoc && <MapCanvas mapId={activeDoc.id} grid={activeDoc.grid} />}
+          {activeDoc && opened && (
+            <MapCanvas
+              mapId={activeDoc.id}
+              grid={activeDoc.grid}
+              background={activeDoc.background}
+              store={opened.session.store}
+            />
+          )}
         </main>
       </div>
     </div>
