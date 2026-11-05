@@ -176,7 +176,8 @@ export interface MapDoc {
   kind: MapKind;
   name: string;
   seed?: string;
-  generator?: { id: string; accepted: boolean };
+  /** Set when generator output was accepted. Reference only: never re-run from it. */
+  generator?: { id: string; params?: Record<string, unknown>; accepted: boolean };
   parentChangedAt: string | null;
   grid: Grid;
   levels: Level[];

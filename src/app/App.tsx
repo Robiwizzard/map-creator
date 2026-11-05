@@ -20,6 +20,9 @@ import { CreditsScreen } from './CreditsScreen';
 import { isCommercialSafe } from '../assets/browse';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
+import { GeneratorPanel } from './GeneratorPanel';
+import { listGenerators } from '../generators/framework';
+import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { LicensesPanel } from './LicensesPanel';
 import { AssetImportPanel } from './AssetImportPanel';
@@ -157,6 +160,7 @@ export function App() {
   const [showCredits, setShowCredits] = useState(false);
   const [selection, setSelection] = useState<Selection>([]);
   const [lightPlacing, setLightPlacing] = useState(false);
+  const [previewLayers, setPreviewLayers] = useState<Layer[]>([]);
   const [markerMode, setMarkerMode] = useState<MarkerMode>('off');
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
@@ -959,6 +963,19 @@ export function App() {
                 onPatch={onLightPatch}
               />
             )}
+            {!viewMode && activeDoc && opened && levelId && listGenerators().length > 0 && (
+              <GeneratorPanel
+                key={`${activeDoc.id}/${levelId}`}
+                generators={listGenerators()}
+                session={opened.session}
+                doc={activeDoc}
+                levelId={levelId}
+                library={assetLibrary?.assets ?? new Map()}
+                onPreview={setPreviewLayers}
+                onAccepted={() => void run((s) => s.save())}
+                onError={fail}
+              />
+            )}
             {!viewMode && activeDoc && (
               <MarkerPanel
                 mode={markerMode}
@@ -1091,7 +1108,9 @@ export function App() {
               grid={activeDoc.grid}
               background={activeDoc.background}
               store={opened.session.store}
-              layers={shownLayers}
+              layers={
+                previewLayers.length ? [...(shownLayers ?? []), ...previewLayers] : shownLayers
+              }
               belowLayers={belowLayers}
               tool={floorTool}
               toolColor={floorHex}

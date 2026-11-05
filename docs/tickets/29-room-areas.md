@@ -16,3 +16,5 @@ The user can select a room (auto-detected from closed walls) or draw an area, gi
 ## Notes
 - Spec: Phase 3 "select a room (or draw an area)".
 - Area tools must work on square, hex and gridless battlemaps. The `Area` must describe the room's geometry (floor region, wall/door edges) in a way furnishing can use without depending on the grid type (README answered question 10).
+
+- Carry-over from ticket 28 review (src/generators/framework.ts, occupancy.ts): (1) `insideArea` only checks polygon corners, so it is wrong for concave areas; make it correct for the `Area` shapes this ticket produces. (2) Local generators currently record seed/params on the map doc (last write wins); consider a `scope: "map" | "local"` flag so local tools record seed/params on the area metadata instead. (3) `layerFor` does not type-check an explicit `layerId` (objects could land on a walls layer); match `addObjectCommand`'s check. (4) Make sure select/box-select cannot hit `preview-*` overlay ids.

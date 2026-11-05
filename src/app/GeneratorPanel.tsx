@@ -1,0 +1,196 @@
+import { useEffect, useMemo, useState } from 'react';
+import { t } from '../i18n';
+import {
+  GeneratorRun,
+  type AnyGenerator,
+  type AssetLookup,
+  type ParamField,
+} from '../generators/framework';
+import type { ProjectSession } from '../model/projectIO';
+import type { Layer, MapDoc } from '../model/types';
+
+interface Props {
+  generators: AnyGenerator[];
+  session: ProjectSession;
+  doc: MapDoc;
+  levelId: string;
+  library: AssetLookup;
+  /** Temporary overlay layers (empty when there is no preview). */
+  onPreview: (layers: Layer[]) => void;
+  /** Called after Accept ran the command, so the caller can save. */
+  onAccepted: () => void;
+  onError: (e: unknown) => void;
+}
+
+function Field(p: {
+  field: ParamField;
+  value: unknown;
+  onChange: (v: number | boolean | string) => void;
+}) {
+  const { field } = p;
+  const label = t(field.labelKey);
+  if (field.type === 'boolean')
+    return (
+      <label>
+        <input
+          type="checkbox"
+          checked={Boolean(p.value)}
+          onChange={(e) => p.onChange(e.target.checked)}
+        />
+        {label}
+      </label>
+    );
+  if (field.type === 'select')
+    return (
+      <label>
+        {label}
+        <select value={String(p.value)} onChange={(e) => p.onChange(e.target.value)}>
+          {field.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {t(o.labelKey)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  if (field.type === 'text')
+    return (
+      <label>
+        {label}
+        <input
+          type="text"
+          value={String(p.value ?? '')}
+          onChange={(e) => p.onChange(e.target.value)}
+        />
+      </label>
+    );
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        min={field.min}
+        max={field.max}
+        step={field.step}
+        value={Number(p.value)}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v)) p.onChange(v);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Generator controls from a params schema, with seed, Re-roll, Preview, Accept and Cancel. */
+export function GeneratorPanel(p: Props) {
+  const [genId, setGenId] = useState(p.generators[0]?.id);
+  const gen = p.generators.find((g) => g.id === genId);
+  const [, setRev] = useState(0);
+  const bump = () => setRev((n) => n + 1);
+  const run = useMemo(
+    () =>
+      gen
+        ? new GeneratorRun(gen, {
+            session: p.session,
+            doc: p.doc,
+            levelId: p.levelId,
+            library: p.library,
+          })
+        : null,
+    // A new run (and seed) per generator, map and level.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gen, p.session, p.doc, p.levelId],
+  );
+  const { onPreview } = p;
+  useEffect(() => () => onPreview([]), [onPreview, run]);
+  if (!gen || !run) return null;
+
+  const show = () => {
+    try {
+      run.preview();
+      p.onPreview(run.previewLayers());
+    } catch (e) {
+      p.onError(e);
+    }
+    bump();
+  };
+  const cancel = () => {
+    run.cancel();
+    p.onPreview([]);
+    bump();
+  };
+
+  return (
+    <fieldset className="grid-settings floor-panel generator-panel">
+      <legend>{t('generators.title')}</legend>
+      {p.generators.length > 1 && (
+        <select value={gen.id} onChange={(e) => setGenId(e.target.value)}>
+          {p.generators.map((g) => (
+            <option key={g.id} value={g.id}>
+              {t(g.nameKey)}
+            </option>
+          ))}
+        </select>
+      )}
+      {gen.paramsSchema.map((f) => (
+        <Field
+          key={f.key}
+          field={f}
+          value={(run.params as Record<string, unknown>)[f.key]}
+          onChange={(v) => {
+            run.setParams({ ...(run.params as object), [f.key]: v });
+            p.onPreview([]);
+            bump();
+          }}
+        />
+      ))}
+      <label>
+        {t('generators.seed')}
+        <input
+          type="text"
+          value={run.seed}
+          onChange={(e) => {
+            run.setSeed(e.target.value);
+            p.onPreview([]);
+            bump();
+          }}
+        />
+      </label>
+      <div className="floor-row">
+        <button onClick={() => void navigator.clipboard?.writeText(run.seed)}>
+          {t('generators.copySeed')}
+        </button>
+        <button
+          onClick={() => {
+            run.reroll();
+            show();
+          }}
+        >
+          {t('generators.reroll')}
+        </button>
+        <button onClick={show}>{t('generators.preview')}</button>
+      </div>
+      <div className="floor-row">
+        <button
+          disabled={!run.output}
+          onClick={() => {
+            try {
+              run.accept();
+              p.onPreview([]);
+              p.onAccepted();
+            } catch (e) {
+              p.onError(e);
+            }
+            bump();
+          }}
+        >
+          {t('generators.accept')}
+        </button>
+        <button disabled={!run.output} onClick={cancel}>
+          {t('generators.cancel')}
+        </button>
+      </div>
+    </fieldset>
+  );
+}
