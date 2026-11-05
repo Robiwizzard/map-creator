@@ -10,6 +10,8 @@ import {
   TilingSprite,
 } from 'pixi.js';
 import { INK_THEME, inkTint, usesInkTheme } from './themes/ink';
+import { rasterizeSvg, rasterSizeFor } from './crispness';
+import { isSvgFile, SvgTextureCache } from './svgTextures';
 import { t } from '../i18n';
 import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
 import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
@@ -360,20 +362,46 @@ function addLabel(
   root.addChild(label);
 }
 
+/** Size of an asset-based marker icon, in grid cells. */
+const MARKER_ICON_CELLS = 0.7;
+
+/** The asset a marker icon refers to, when its icon value is the id of a `marker-icon` asset. */
+export function markerIconAsset(
+  icon: string | undefined,
+  assets: Map<string, LibraryAsset> | undefined,
+): LibraryAsset | undefined {
+  const a = icon ? assets?.get(icon) : undefined;
+  return a && a.tags.includes('marker-icon') ? a : undefined;
+}
+
 /** Markers (icon + label) and GM notes (sticky labels). GM-only ones are drawn dimmed. */
 export function buildMarkers(
   markers: Marker[] | undefined,
   layers: Layer[] | undefined,
   kind?: MapKind,
+  assets?: Map<string, LibraryAsset>,
+  getTexture?: TextureGetter,
 ): Container {
   const root = new Container();
   const inkMap = usesInkTheme(kind);
   for (const m of markers ?? []) {
-    const g = new Graphics();
-    drawMarkerIcon(g, m.icon, m.target ? 0xd9a441 : 0xc0504d);
-    g.position.set(m.pos[0], m.pos[1]);
-    if (m.visibility === 'gm') g.alpha = 0.7;
-    root.addChild(g);
+    const iconAsset = markerIconAsset(m.icon, assets);
+    const iconTex = iconAsset && getTexture ? getTexture(iconAsset, iconAsset.file) : undefined;
+    let node: Sprite | Graphics;
+    if (iconTex) {
+      // Asset icons (e.g. game-icons) are drawn as an ink-coloured sprite, like symbols.
+      const sp = new Sprite(iconTex);
+      sp.anchor.set(0.5);
+      sp.scale.set(MARKER_ICON_CELLS / iconTex.width, MARKER_ICON_CELLS / iconTex.height);
+      sp.tint = m.target ? 0x8a5a10 : INK_THEME.inkColor;
+      node = sp;
+    } else {
+      node = new Graphics();
+      drawMarkerIcon(node, iconAsset ? undefined : m.icon, m.target ? 0xd9a441 : 0xc0504d);
+    }
+    node.position.set(m.pos[0], m.pos[1]);
+    if (m.visibility === 'gm') node.alpha = 0.7;
+    root.addChild(node);
     addLabel(root, m.label ?? '', m.pos[0], m.pos[1] + 0.36, m.visibility === 'gm', kind);
   }
   for (const n of collectNotes(layers)) {
@@ -528,18 +556,46 @@ export function MapCanvas({
   const textures = useRef(new Map<string, Texture | null>());
   const loading = useRef(new Set<string>());
   const getTexture = useRef<TextureGetter>(() => undefined);
+  const viewScale = useRef(DEFAULT_VIEWPORT.scale);
+  const readAssetBytes = async (asset: LibraryAsset, file: string): Promise<Uint8Array> => {
+    const url = asset.resolveUrl?.(file) ?? (file === asset.file ? asset.url : undefined);
+    return url
+      ? new Uint8Array(await (await fetch(url)).arrayBuffer())
+      : await store.readBinary(`${asset.dir}/${file}`);
+  };
+  /** SVG symbols: rasterised at a zoom bucket (`rasterSizeFor`), re-rasterised when it changes. */
+  const svgSources = useRef(new Map<string, [LibraryAsset, string]>());
+  const svgTextures = useRef<SvgTextureCache<Texture> | null>(null);
+  svgTextures.current ??= new SvgTextureCache<Texture>({
+    loadSvg: async (key) => {
+      const [asset, file] = svgSources.current.get(key)!;
+      return new TextDecoder().decode(await readAssetBytes(asset, file));
+    },
+    rasterize: rasterizeSvg,
+    onChange: () => {
+      rebuildFloor.current();
+      redraw.current();
+    },
+    dispose: (tex) => tex.destroy(true),
+  });
   getTexture.current = (asset, file) => {
     const key = `${asset.id}|${file}`;
+    if (isSvgFile(file)) {
+      svgSources.current.set(key, [asset, file]);
+      const px = rasterSizeFor(
+        Math.max(...asset.footprint),
+        viewScale.current,
+        window.devicePixelRatio || 1,
+      );
+      return svgTextures.current!.get(key, px);
+    }
     if (textures.current.has(key)) return textures.current.get(key) ?? undefined;
     if (loading.current.has(key)) return undefined;
     loading.current.add(key);
     void (async () => {
       let tex: Texture | null;
       try {
-        const url = asset.resolveUrl?.(file) ?? (file === asset.file ? asset.url : undefined);
-        const bytes = url
-          ? new Uint8Array(await (await fetch(url)).arrayBuffer())
-          : await store.readBinary(`${asset.dir}/${file}`);
+        const bytes = await readAssetBytes(asset, file);
         tex = Texture.from(await createImageBitmap(new Blob([bytes as BlobPart])));
       } catch {
         tex = null;
@@ -722,7 +778,7 @@ export function MapCanvas({
         lightsLayer.addChild(buildLights(latest.current.layers));
         markersLayer.removeChildren().forEach((c) => c.destroy());
         markersLayer.addChild(
-          buildMarkers(latest.current.markers, latest.current.layers, latest.current.kind),
+          buildMarkers(latest.current.markers, latest.current.layers, latest.current.kind, as, tex),
         );
         redrawSelection();
         walls.removeChildren().forEach((c) => c.destroy());
@@ -743,11 +799,19 @@ export function MapCanvas({
       };
       const setVp = (vp: Viewport) => viewports.current.set(latest.current.mapId, vp);
 
+      let svgBucket = 0;
       const draw = () => {
         const vp = getVp();
         world.position.set(vp.x, vp.y);
         world.scale.set(vp.scale);
         setScale(vp.scale);
+        // SVG symbols re-rasterise when the zoom crosses a raster-size bucket.
+        viewScale.current = vp.scale;
+        const bucket = rasterSizeFor(1, vp.scale, window.devicePixelRatio || 1);
+        if (bucket !== svgBucket) {
+          svgBucket = bucket;
+          if (svgSources.current.size) rebuildFloor.current();
+        }
         const bg = latest.current.background;
         const tex = texture.current;
         // Ink & parchment maps show the parchment texture when no image background is set.

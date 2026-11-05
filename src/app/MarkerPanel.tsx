@@ -12,6 +12,8 @@ interface Props {
   maps: MapRef[];
   selectedMarkers: Marker[];
   selectedNotes: GmNote[];
+  /** Asset ids of icons (tag "marker-icon") that can be used as marker icons. */
+  iconAssetIds?: string[];
   onMode: (mode: MarkerMode) => void;
   onPatch: (patch: MarkerPatch) => void;
   onCreateChild: (name: string, kind: MapKind) => void;
@@ -66,6 +68,15 @@ export function MarkerPanel(p: Props) {
                   {t(`markers.icon.${i}`)}
                 </option>
               ))}
+              {!!p.iconAssetIds?.length && (
+                <optgroup label={t('markers.icon.group.assets')}>
+                  {p.iconAssetIds.map((id) => (
+                    <option key={id} value={id}>
+                      {id.slice(id.indexOf('/') + 1)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
           <label>

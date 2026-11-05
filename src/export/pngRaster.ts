@@ -8,6 +8,8 @@ import {
   autoDetectRenderer,
 } from 'pixi.js';
 import { INK_THEME, usesInkTheme } from '../render/themes/ink';
+import { rasterizeSvg, rasterSizeFor } from '../render/crispness';
+import { isSvgFile } from '../render/svgTextures';
 import { gridSegments } from '../editor/grid';
 import { variantFile } from '../model/objects';
 import {
@@ -28,12 +30,18 @@ async function loadTexture(
   store: ProjectStore,
   asset: LibraryAsset,
   file: string,
+  pxPerCell: number,
 ): Promise<Texture | null> {
   try {
     const url = asset.resolveUrl?.(file) ?? (file === asset.file ? asset.url : undefined);
     const bytes = url
       ? new Uint8Array(await (await fetch(url)).arrayBuffer())
       : await store.readBinary(`${asset.dir}/${file}`);
+    if (isSvgFile(file)) {
+      // SVG symbols are rasterised at the export resolution so they stay crisp.
+      const px = rasterSizeFor(Math.max(...asset.footprint), pxPerCell);
+      return await rasterizeSvg(new TextDecoder().decode(bytes), px);
+    }
     return Texture.from(await createImageBitmap(new Blob([bytes as BlobPart])));
   } catch {
     return null;
@@ -45,6 +53,7 @@ async function preloadTextures(
   scene: ExportScene,
   store: ProjectStore,
   assets: Map<string, LibraryAsset> | undefined,
+  pxPerCell: number,
 ): Promise<TextureGetter> {
   const wanted = new Map<string, [LibraryAsset, string]>();
   for (const layer of scene.layers) {
@@ -66,7 +75,9 @@ async function preloadTextures(
   }
   const loaded = new Map<string, Texture | null>();
   await Promise.all(
-    [...wanted].map(async ([key, [a, f]]) => loaded.set(key, await loadTexture(store, a, f))),
+    [...wanted].map(async ([key, [a, f]]) =>
+      loaded.set(key, await loadTexture(store, a, f, pxPerCell)),
+    ),
   );
   return (asset, file) => loaded.get(`${asset.id}|${file}`) ?? undefined;
 }
@@ -78,7 +89,7 @@ async function preloadTextures(
 export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, assets }) => {
   const { bounds } = scene;
   const { width, height } = imageSize(bounds, pxPerCell);
-  const getTexture = await preloadTextures(scene, store, assets);
+  const getTexture = await preloadTextures(scene, store, assets, pxPerCell);
 
   let bgTexture: Texture | null = null;
   if (scene.background) {

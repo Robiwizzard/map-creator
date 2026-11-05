@@ -916,6 +916,13 @@ export function App() {
                 maps={opened.session.project.maps}
                 selectedMarkers={selectedMarkers}
                 selectedNotes={selectedNotes}
+                iconAssetIds={
+                  assetLibrary
+                    ? [...assetLibrary.assets.values()]
+                        .filter((a) => a.tags.includes('marker-icon'))
+                        .map((a) => a.id)
+                    : []
+                }
                 onMode={(m) => {
                   setMarkerMode(m);
                   if (m !== 'off') {

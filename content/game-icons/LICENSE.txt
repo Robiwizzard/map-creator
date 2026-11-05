@@ -1,0 +1,59 @@
+Game-icons.net (curated subset, black on transparent)
+Source: https://game-icons.net
+License: Creative Commons Attribution 3.0 (CC BY 3.0): https://creativecommons.org/licenses/by/3.0/
+
+"Icons made by Lorc and Delapouite, from https://game-icons.net, licensed CC BY 3.0."
+Only icons by Lorc and Delapouite (CC BY 3.0 per the archive's license.txt) are included. Files are unmodified.
+
+Per icon:
+- beer-stein.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/beer-stein.html
+- anvil.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/anvil.html
+- crossed-swords.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/crossed-swords.html
+- castle.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/castle.html
+- stone-tower.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/stone-tower.html
+- skull-crossed-bones.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/skull-crossed-bones.html
+- dragon-head.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/dragon-head.html
+- campfire.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/campfire.html
+- anchor.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/anchor.html
+- battle-gear.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/battle-gear.html
+- wizard-staff.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/wizard-staff.html
+- scroll-unfurled.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/scroll-unfurled.html
+- book-cover.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/book-cover.html
+- wooden-door.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/wooden-door.html
+- cobweb.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/cobweb.html
+- ghost.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/ghost.html
+- tombstone.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/tombstone.html
+- wheat.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/wheat.html
+- wolf-head.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/wolf-head.html
+- portal.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/portal.html
+- poison-bottle.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/poison-bottle.html
+- cauldron.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/cauldron.html
+- crystal-ball.svg: by Lorc (https://lorcblog.blogspot.com), https://game-icons.net/1x1/lorc/crystal-ball.html
+- bed.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/bed.html
+- tower-flag.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/tower-flag.html
+- church.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/church.html
+- chest.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/chest.html
+- cave-entrance.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/cave-entrance.html
+- camping-tent.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/camping-tent.html
+- shop.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/shop.html
+- ship-wreck.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/ship-wreck.html
+- sailboat.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/sailboat.html
+- temple-gate.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/temple-gate.html
+- village.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/village.html
+- hanging-sign.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/hanging-sign.html
+- dungeon-gate.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/dungeon-gate.html
+- magic-potion.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/magic-potion.html
+- coins.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/coins.html
+- lighthouse.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/lighthouse.html
+- harbor-dock.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/harbor-dock.html
+- key-lock.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/key-lock.html
+- graveyard.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/graveyard.html
+- fishing-boat.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/fishing-boat.html
+- barn.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/barn.html
+- windmill.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/windmill.html
+- watchtower.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/watchtower.html
+- stone-bridge.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/stone-bridge.html
+- drawbridge.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/drawbridge.html
+- bear-head.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/bear-head.html
+- hut.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/hut.html
+- sword-brandish.svg: by Delapouite (https://delapouite.com), https://game-icons.net/1x1/delapouite/sword-brandish.html

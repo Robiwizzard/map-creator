@@ -1,0 +1,30 @@
+Azgaar icons (curated subset of the goods icons of Fantasy Map Generator)
+Repository: https://github.com/Azgaar/Fantasy-Map-Generator (MIT for the code; icons carry their own per-file notes)
+
+Only icons whose own <desc> note names CC0 1.0 or CC BY 3.0 are included. Icons without a license note
+(relief, most burg icons, ports, markers) and the Watabou burg icons ("attribution appreciated" only) are
+excluded until the human check (see docs/licenses/unclear.md).
+
+CC BY 3.0: https://creativecommons.org/licenses/by/3.0/  (credit the author, indicate changes)
+CC0 1.0:   https://creativecommons.org/publicdomain/zero/1.0/
+
+Per icon:
+- fish.svg: "Fish" by Azgaar; CC0 1.0; https://github.com/Azgaar/Fantasy-Map-Generator
+- salt.svg: "Salt heap" by Azgaar; CC0 1.0; https://github.com/Azgaar/Fantasy-Map-Generator
+- stone.svg: "Stone blocks" by Azgaar; CC0 1.0; https://github.com/Azgaar/Fantasy-Map-Generator
+- marble.svg: "Marble block" by Azgaar; CC0 1.0; https://github.com/Azgaar/Fantasy-Map-Generator
+- ships.svg: "longship" by Lars Meiertoberens (The Noun Project); adapted by Eric Christian Berg; CC BY 3.0; https://thenounproject.com/icon/longship-6567086/
+- sails.svg: "sails" by rasendria (The Noun Project); adapted by Eric Christian Berg; CC BY 3.0; https://thenounproject.com/icon/sails-3974614/
+- grain.svg: "Grain" by Vectorstall (The Noun Project); CC BY 3.0; https://thenounproject.com/search/?i=3733677
+- sheep.svg: "Sheep" by AFY Studio (The Noun Project); CC BY 3.0; https://thenounproject.com/term/sheep/1227578/
+- cattle.svg: "Cow" by Rutmer Zijlstra (The Noun Project); CC BY 3.0; https://thenounproject.com/search/?i=188539
+- beer.svg: "beer stein" by krisna arga muria (The Noun Project); adapted by Eric Christian Berg; CC BY 3.0; https://thenounproject.com/icon/beer-stein-7133479/
+- coins.svg: "Coins" by Skena Grafis (The Noun Project); adapted by Eric Christian Berg; CC BY 3.0; https://thenounproject.com/icon/coins-8383506/
+- gold.svg: "Golds" by iconsphere (The Noun Project); adapted by Azgaar; CC BY 3.0; https://thenounproject.com/term/golds/403880/
+- arms.svg: "Sword" by Nisa Varma (The Noun Project); adapted by Eric Christian Berg; CC BY 3.0; https://thenounproject.com/icon/sword-7066036/
+- books.svg: "Tome" by Imogen Oh (The Noun Project); adapted by Eric Christian Berg; CC BY 3.0; https://thenounproject.com/icon/tome-4435304/
+- iron.svg: "Mine" by Vectorstall (The Noun Project); adapted by Azgaar; CC BY 3.0; https://thenounproject.com/search/?i=3663285
+- game.svg: "Deer" by Saeful Muslim (The Noun Project); CC BY 3.0; https://thenounproject.com/search/?i=92124
+- gemstones.svg: "Gem" by Oksana Latysheva (The Noun Project); adapted by Azgaar; CC BY 3.0; https://thenounproject.com/term/gem/754521/
+- camels.svg: "Camel" by Felix Brönnimann (The Noun Project); CC BY 3.0; https://thenounproject.com/search/?i=755578
+- elephants.svg: "Elephant" by Vicons Design (The Noun Project); CC BY 3.0; https://thenounproject.com/search/?i=22580

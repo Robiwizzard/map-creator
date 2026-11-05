@@ -1,0 +1,7 @@
+Cartography Pack by Kenney (www.kenney.nl)
+Source: https://kenney.nl/assets/cartography-pack
+License: Creative Commons Zero (CC0 1.0): http://creativecommons.org/publicdomain/zero/1.0/
+
+This is a curated subset (45 symbols, Retina 128 px PNGs). The original License.txt of the pack states:
+"This content is free to use in personal, educational and commercial projects.
+Support us by crediting Kenney or www.kenney.nl (this is not mandatory)"

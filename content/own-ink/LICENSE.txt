@@ -1,0 +1,5 @@
+Own ink symbols
+
+Hand-authored SVG symbols by the Map Creator project (single ink colour #2b2620 line art, 128x128 viewBox).
+Dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/

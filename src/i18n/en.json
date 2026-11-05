@@ -290,6 +290,7 @@
   "markers.icon.flag": "Flag",
   "markers.icon.diamond": "Diamond",
   "markers.icon.tower": "Tower",
+  "markers.icon.group.assets": "Game icons",
   "markers.props.kind.world": "World",
   "markers.props.kind.continent": "Continent",
   "markers.props.kind.settlement": "Settlement",

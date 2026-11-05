@@ -1,0 +1,9 @@
+Public-domain map decorations (Wikimedia Commons)
+
+Compass roses, cartouches and sea monsters cropped from historical maps and charts, each a file on
+Wikimedia Commons whose file page carries a public-domain template (PD-old, PD-old-100, PD-Art,
+PD-US-expired). The original works are centuries old; the license, author and Commons file page
+URL of every file are recorded in manifest.json (fields license, author, source).
+
+This pack replaces the British Library Flickr collection (see docs/licenses/unclear.md).
+Public domain: no attribution is required, the authors are credited anyway.
