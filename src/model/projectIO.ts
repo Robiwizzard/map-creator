@@ -1,5 +1,6 @@
 import { t } from '../i18n';
-import { History } from './commands';
+import { HISTORY_LIMIT, History } from './commands';
+import { affectedChildren } from './parentChanged';
 import type { ProjectStore } from './projectStore';
 import { baseLayers, ensureLayers } from './layers';
 import { PROJECT_VERSION, type Grid, type MapDoc, type MapRef, type Project } from './types';
@@ -90,6 +91,10 @@ export class ProjectSession {
   readonly histories = new Map<string, History>();
   /** History for tree operations (create/delete map). */
   readonly projectHistory = new History();
+  /** Maps flagged "parent changed" (id -> ISO time), loaded or not: drives the badges. */
+  readonly parentChanged = new Map<string, string>();
+  /** Flags for maps that are not loaded yet: applied when loaded or saved. */
+  readonly pendingFlags = new Map<string, string>();
   private projectDirty = false;
   private listeners = new Set<() => void>();
 
@@ -109,12 +114,50 @@ export class ProjectSession {
 
   historyFor(mapId: string): History {
     let h = this.histories.get(mapId);
-    if (!h) this.histories.set(mapId, (h = new History()));
+    if (!h) {
+      h = new History(HISTORY_LIMIT, (_cmd, _step, run) => {
+        const doc = this.maps.get(mapId);
+        if (!doc) return run();
+        this.flagParentChanged(affectedChildren(this, doc, run));
+      });
+      this.histories.set(mapId, h);
+    }
     return h;
   }
 
+  /**
+   * Set parentChangedAt on child maps (badge only; never undoable, never touches their
+   * content). A child that is not loaded is patched in its file on the next save, or when loaded.
+   */
+  flagParentChanged(ids: string[], at = new Date().toISOString()): void {
+    for (const id of ids) {
+      if (!this.project.maps.some((m) => m.id === id)) continue;
+      this.parentChanged.set(id, at);
+      const doc = this.maps.get(id);
+      if (doc) {
+        doc.parentChangedAt = at;
+        this.dirty.add(id);
+      } else this.pendingFlags.set(id, at);
+    }
+    if (ids.length) this.listeners.forEach((fn) => fn());
+  }
+
+  /** Clear the badge (Dismiss). The map must be loaded. */
+  clearParentChanged(id: string): void {
+    this.parentChanged.delete(id);
+    this.pendingFlags.delete(id);
+    const doc = this.maps.get(id);
+    if (doc) doc.parentChangedAt = null;
+    this.markDirty(id);
+  }
+
   get isDirty(): boolean {
-    return this.projectDirty || this.dirty.size > 0 || this.pendingRemove.size > 0;
+    return (
+      this.projectDirty ||
+      this.dirty.size > 0 ||
+      this.pendingRemove.size > 0 ||
+      this.pendingFlags.size > 0
+    );
   }
 
   /** Called after every change that needs saving. */
@@ -142,6 +185,16 @@ export class ProjectSession {
       if (!ref || !doc) continue;
       await this.store.writeText(ref.file, serialize(doc));
       this.dirty.delete(id);
+    }
+    for (const [id, at] of [...this.pendingFlags]) {
+      const ref = this.project.maps.find((m) => m.id === id);
+      if (ref && !this.maps.has(id) && (await this.store.exists(ref.file))) {
+        // Patch the one field in the raw file: nothing else about the map changes.
+        const raw = await readJson(this.store, ref.file);
+        raw.parentChangedAt = at;
+        await this.store.writeText(ref.file, serialize(raw));
+      }
+      this.pendingFlags.delete(id);
     }
     for (const file of [...this.pendingRemove]) {
       if (await this.store.exists(file)) await this.store.remove(file);
@@ -192,5 +245,15 @@ export async function openProject(store: ProjectStore): Promise<ProjectSession> 
     throw new ProjectError(t('project.error.missingFile', { file: String(project.rootMap) }));
   }
   const doc = ensureLayers((await readJson(store, ref.file)) as unknown as MapDoc);
-  return new ProjectSession(store, project, new Map([[doc.id, doc]]));
+  const session = new ProjectSession(store, project, new Map([[doc.id, doc]]));
+  // Badges need to know every map's flag, loaded or not.
+  for (const m of project.maps) {
+    try {
+      const at = (await readJson(store, m.file)).parentChangedAt;
+      if (typeof at === 'string') session.parentChanged.set(m.id, at);
+    } catch {
+      /* a missing or broken map file is reported when that map is opened */
+    }
+  }
+  return session;
 }

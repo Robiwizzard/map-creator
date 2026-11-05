@@ -16,12 +16,25 @@ export function composeCommands(label: string, cmds: Command[]): Command {
 
 export const HISTORY_LIMIT = 200;
 
+export type CommandStep = 'do' | 'undo' | 'redo';
+/** Wraps every do / undo / redo a History performs (run performs it). */
+export type CommandTracker = (cmd: Command, step: CommandStep, run: () => void) => void;
+
 /** Undo/redo stacks for one scope (a map, or the project tree). In memory only. */
 export class History {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
 
-  constructor(readonly limit = HISTORY_LIMIT) {}
+  constructor(
+    readonly limit = HISTORY_LIMIT,
+    private readonly tracker?: CommandTracker,
+  ) {}
+
+  private invoke(cmd: Command, step: CommandStep): void {
+    const run = () => (step === 'undo' ? cmd.undo() : cmd.do());
+    if (this.tracker) this.tracker(cmd, step, run);
+    else run();
+  }
 
   get canUndo(): boolean {
     return this.undoStack.length > 0;
@@ -36,7 +49,7 @@ export class History {
 
   /** Run a command and record it. Clears the redo stack. */
   execute(cmd: Command): void {
-    cmd.do();
+    this.invoke(cmd, 'do');
     this.undoStack.push(cmd);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
@@ -50,14 +63,14 @@ export class History {
     const i = this.undoStack.indexOf(cmd);
     if (i < 0) return false;
     this.undoStack.splice(i, 1);
-    cmd.undo();
+    this.invoke(cmd, 'undo');
     return true;
   }
 
   undo(): Command | undefined {
     const cmd = this.undoStack.pop();
     if (!cmd) return undefined;
-    cmd.undo();
+    this.invoke(cmd, 'undo');
     this.redoStack.push(cmd);
     return cmd;
   }
@@ -65,7 +78,7 @@ export class History {
   redo(): Command | undefined {
     const cmd = this.redoStack.pop();
     if (!cmd) return undefined;
-    cmd.do();
+    this.invoke(cmd, 'redo');
     this.undoStack.push(cmd);
     return cmd;
   }

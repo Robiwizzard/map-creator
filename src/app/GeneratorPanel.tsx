@@ -159,7 +159,7 @@ export function GeneratorPanel(p: Props) {
     <fieldset className="grid-settings floor-panel generator-panel">
       <legend>{t('generators.title')}</legend>
       {p.generators.length > 1 && (
-        <select value={gen.id} onChange={(e) => setGenId(e.target.value)}>
+        <select value={gen.id} disabled={!!p.pending} onChange={(e) => setGenId(e.target.value)}>
           {p.generators.map((g) => (
             <option key={g.id} value={g.id}>
               {t(g.nameKey)}

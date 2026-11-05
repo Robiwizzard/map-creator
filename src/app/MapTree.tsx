@@ -20,6 +20,8 @@ interface Props {
   onDelete(id: string): void;
   /** View mode: browse only, no create/rename/delete. */
   readOnly?: boolean;
+  /** Ids of maps flagged "parent changed" (badge in the tree). */
+  flagged?: ReadonlySet<string>;
 }
 
 type Editing = { type: 'new'; parent: string } | { type: 'rename'; id: string } | null;
@@ -32,6 +34,7 @@ export function MapTree({
   onRename,
   onDelete,
   readOnly,
+  flagged,
 }: Props) {
   const [selected, setSelected] = useState(activeId);
   const [editing, setEditing] = useState<Editing>(null);
@@ -80,6 +83,16 @@ export function MapTree({
         }}
       >
         <span aria-hidden="true">{KIND_ICONS[node.ref.kind]}</span> {node.ref.name}
+        {flagged?.has(node.ref.id) && (
+          <span
+            className="parent-changed-badge"
+            role="img"
+            title={t('parentChanged.badge')}
+            aria-label={t('parentChanged.badge')}
+          >
+            {' ⚠'}
+          </span>
+        )}
       </button>
       {node.children.length > 0 && <ul>{node.children.map(render)}</ul>}
     </li>

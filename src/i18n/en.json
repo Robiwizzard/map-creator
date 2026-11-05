@@ -139,6 +139,8 @@
   "background.width": "Width (cells)",
   "background.missing": "Background image {file} is missing.",
   "background.error.unsupported": "{file} is not a PNG or JPEG image.",
+  "parentChanged.badge": "Parent changed – review",
+  "parentChanged.dismiss": "Dismiss",
   "tree.label": "Map tree",
   "tree.new": "New map",
   "tree.rename": "Rename",

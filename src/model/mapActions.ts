@@ -15,8 +15,21 @@ export async function loadMap(session: ProjectSession, id: string): Promise<MapD
   const ref = session.project.maps.find((m) => m.id === id);
   if (!ref) throw new ProjectError(t('project.error.missingFile', { file: id }));
   const doc = await readMapFile(session.store, ref.file);
+  const pending = session.pendingFlags.get(id);
+  if (pending) {
+    doc.parentChangedAt = pending;
+    session.pendingFlags.delete(id);
+    session.dirty.add(id);
+  }
   session.maps.set(id, doc);
   return doc;
+}
+
+/** Dismiss the parent-changed badge. Not an undo step; the map's content is untouched. */
+export async function dismissParentChanged(session: ProjectSession, id: string): Promise<void> {
+  await loadMap(session, id);
+  session.clearParentChanged(id);
+  await session.save();
 }
 
 export function createMapCommand(

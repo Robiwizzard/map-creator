@@ -175,6 +175,11 @@ export interface Marker {
   /** Content still to be generated on the first click (a building interior): see lazyMarker.ts. */
   lazy?: LazySpec;
   pos: [number, number];
+  /**
+   * The part of this (parent) map a linked child map depends on, as a polygon in this map's
+   * coordinates. Missing: the lazy footprint, else a circle of 2 cells around the marker.
+   */
+  linkArea?: [number, number][];
   levelId?: string;
   label?: string;
   icon?: string;

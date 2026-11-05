@@ -158,3 +158,21 @@ describe('lazy building interiors', () => {
     expect(c.s.maps.get(reopened!.mapId)!.areaRuns).toHaveLength(1);
   });
 });
+
+describe('lazy marker after undo and redo of an accepted create', () => {
+  it('opens the finished child without a pending preview and keeps the footprint as linkArea', async () => {
+    const b = await setup();
+    const r = await openLazyMarker(b.s, b.parentId, b.id, { library, accept: true });
+    expect(b.doc.markers[0].linkArea).toEqual(FOOTPRINT);
+    b.s.projectHistory.undo();
+    b.s.projectHistory.redo();
+    b.doc.markers[0].lazy = {
+      generator: 'building',
+      params: { type: 'tavern-inn', footprint: FOOTPRINT },
+    };
+    const again = await openLazyMarker(b.s, b.parentId, b.id, { library, accept: false });
+    expect(again).toMatchObject({ mapId: r!.mapId, created: false });
+    expect(again!.pending).toBeUndefined();
+    expect(b.doc.markers[0].lazy).toBeUndefined();
+  });
+});

@@ -130,6 +130,7 @@ import { importBackgroundInSession, scaleBackgroundInSession } from '../model/ba
 import {
   createMap,
   deleteMapInSession,
+  dismissParentChanged,
   loadMap,
   redoActive,
   renameMapInSession,
@@ -894,6 +895,19 @@ export function App() {
       )}
       <header>
         <strong>{mapName ?? t('app.title')}</strong>
+        {opened && activeId && opened.session.parentChanged.has(activeId) && (
+          <span className="parent-changed-badge" role="status">
+            {t('parentChanged.badge')}{' '}
+            <button
+              onClick={() => {
+                const id = activeId;
+                void run((s) => dismissParentChanged(s, id));
+              }}
+            >
+              {t('parentChanged.dismiss')}
+            </button>
+          </span>
+        )}
         <button onClick={() => setNaming(true)}>{t('project.new')}</button>
         <button onClick={() => void onOpen()}>{t('project.open')}</button>
         <button onClick={() => void onSave()} disabled={!opened || viewMode}>
@@ -981,6 +995,7 @@ export function App() {
               onRename={(id, n) => void onRenameMap(id, n)}
               onDelete={(id) => void onDeleteMap(id)}
               readOnly={viewMode}
+              flagged={new Set(opened.session.parentChanged.keys())}
             />
             {!viewMode && activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
             {!viewMode && opened && (

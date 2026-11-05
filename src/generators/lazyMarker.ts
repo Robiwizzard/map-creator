@@ -196,8 +196,13 @@ export async function openLazyMarker(
       parentTop,
       plan,
     };
+    // Already generated (an accepted create was undone and redone): just finish it, no new preview.
+    if (child.areaRuns?.length) {
+      await finalizeLazy(session, parentId, markerId);
+      return { mapId: child.id, created: false };
+    }
     if (!opts.accept) return { mapId: child.id, created: false, pending };
-    if (!child.areaRuns?.length) runPlan(session, child, plan, opts, pending);
+    runPlan(session, child, plan, opts, pending);
     await finalizeLazy(session, parentId, markerId);
     return { mapId: child.id, created: false };
   }
@@ -243,7 +248,10 @@ function runPlan(
   }
 }
 
-/** The building is accepted: drop `lazy` from the marker (not an undo step) and save. */
+/**
+ * The building is accepted: drop `lazy` from the marker (not an undo step) and save. Its
+ * footprint stays on the marker as `linkArea`, the area the child map depends on.
+ */
 export async function finalizeLazy(
   session: ProjectSession,
   parentId: string,
@@ -253,6 +261,9 @@ export async function finalizeLazy(
   parent.markers = parent.markers.map((m) => {
     if (m.id !== markerId) return m;
     const next = { ...m };
+    const fp = normalizeLazy(m.lazy)?.params.footprint;
+    if (!next.linkArea && Array.isArray(fp) && fp.length >= 3)
+      next.linkArea = fp.map((p): P => [Number(p[0]), Number(p[1])]);
     delete next.lazy;
     return next;
   });
