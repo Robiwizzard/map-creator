@@ -8,6 +8,7 @@ import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { AssetLibraryPanel } from './AssetLibraryPanel';
+import { AssetImportPanel } from './AssetImportPanel';
 import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
 import { FloorPanel, type FloorMode } from './FloorPanel';
@@ -69,6 +70,8 @@ export function App() {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary | null>(null);
   const assetStore = opened?.session.store;
+  const [assetRev, setAssetRev] = useState(0);
+  const reloadAssets = useCallback(() => setAssetRev((n) => n + 1), []);
   useEffect(() => {
     let cancelled = false;
     loadAssetLibrary(assetStore)
@@ -77,7 +80,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [assetStore]);
+  }, [assetStore, assetRev]);
   const [lastPath, setLastPath] = useState<string | null>(() => getLastProject(localStorage));
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -472,6 +475,11 @@ export function App() {
                 }
               />
             )}
+            <AssetImportPanel
+              store={opened.session.store}
+              library={assetLibrary}
+              onChanged={reloadAssets}
+            />
             <AssetLibraryPanel library={assetLibrary} store={opened?.session.store} />
             {activeDoc && (
               <BackgroundSettings
