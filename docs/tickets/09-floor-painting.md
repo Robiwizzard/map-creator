@@ -18,3 +18,5 @@ On a battlemap the user can paint and erase floor cells with a texture or a fall
 - Spec: Phase 1 "floor painting".
 - Data shape suggestion: `{ type: "floor", cells: { "<q>,<r>": { fill } } }` per layer.
 - Asset-based fills are wired in ticket 13 (the object/asset picker). Keep the `fill` type open for `{ assetId }`.
+
+- Carry-over from tickets 07/08 reviews: MapCanvas does not yet receive the active `levelId`, the `showBelow` flag (draw the level below at 30% opacity via `levelBelow()` in src/model/levels.ts; treat as off when there is no level below), or layer `visible` flags. Wire these up here as the first per-level content is drawn.

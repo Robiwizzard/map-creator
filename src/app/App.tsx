@@ -7,6 +7,7 @@ import { MapTree } from './MapTree';
 import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
+import { LevelSwitcher } from './LevelSwitcher';
 import {
   addLayerInSession,
   deleteLayerCommand,
@@ -17,6 +18,13 @@ import {
   setLayerVisibilityCommand,
   setLayerVisibleCommand,
 } from '../model/layers';
+import {
+  addLevelInSession,
+  deleteLevelCommand,
+  moveLevelCommand,
+  renameLevelCommand,
+  runLevelCommand,
+} from '../model/levels';
 import { importBackgroundInSession, scaleBackgroundInSession } from '../model/background';
 import {
   createMap,
@@ -50,6 +58,8 @@ export function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [snap, setSnap] = useState(false);
   const [activeLayers, setActiveLayers] = useState<Record<string, string>>({});
+  const [activeLevels, setActiveLevels] = useState<Record<string, string>>({});
+  const [showBelow, setShowBelow] = useState(false);
   const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
@@ -141,27 +151,58 @@ export function App() {
   };
 
   const activeDoc = activeId ? opened?.session.maps.get(activeId) : undefined;
+  const level =
+    activeDoc?.levels.find((l) => l.id === activeLevels[activeDoc.id]) ?? activeDoc?.levels[0];
+  const levelId = level?.id;
   const layerOp = (build: Parameters<typeof runLayerCommand>[2]) => {
     if (activeId) void run((s) => runLayerCommand(s, activeId, build));
+  };
+  const levelOp = (build: Parameters<typeof runLevelCommand>[2]) => {
+    if (activeId) void run((s) => runLevelCommand(s, activeId, build));
+  };
+  const onAddLevel = () => {
+    if (!activeId) return;
+    void run(async (s) => {
+      const doc = await loadMap(s, activeId);
+      const lid = await addLevelInSession(
+        s,
+        activeId,
+        t('levels.custom', { n: doc.levels.length + 1 }),
+      );
+      setActiveLevels((m) => ({ ...m, [activeId]: lid }));
+    });
+  };
+  const onRenameLevel = (id: string) => {
+    const cur = activeDoc?.levels.find((l) => l.id === id);
+    if (!cur || !opened) return;
+    const name = window.prompt(t('levels.rename'), cur.name)?.trim();
+    if (name) levelOp((d) => renameLevelCommand(opened.session, d, id, name));
+  };
+  const onDeleteLevel = (id: string) => {
+    const cur = activeDoc?.levels.find((l) => l.id === id);
+    if (!cur || !opened || !activeDoc || activeDoc.levels.length <= 1) return;
+    if (!window.confirm(t('levels.confirmDelete', { name: cur.name }))) return;
+    levelOp((d) => deleteLevelCommand(opened.session, d, id));
   };
   const onAddLayer = () => {
     if (!activeId) return;
     void run(async (s) => {
       const doc = await loadMap(s, activeId);
-      const layers = doc.levels[0]?.layers ?? [];
+      const layers = (doc.levels.find((l) => l.id === levelId) ?? doc.levels[0])?.layers ?? [];
       const n = layers.filter((l) => !l.base).length + 1;
       const id = await addLayerInSession(s, activeId, t('layers.custom', { n }), {
+        levelId,
         index: Math.max(0, layers.length - 1),
       });
-      setActiveLayers((m) => ({ ...m, [activeId]: id }));
+      setActiveLayers((m) => ({ ...m, [`${activeId}/${levelId}`]: id }));
     });
   };
   const onDeleteLayer = (id: string) => {
     if (!activeDoc || !opened) return;
     const count = layerItemCount(activeDoc, id);
-    const name = activeDoc.levels[0].layers.find((l) => l.id === id)?.name ?? id;
+    const name = level?.layers.find((l) => l.id === id)?.name ?? id;
     if (count > 0 && !window.confirm(t('layers.confirmDelete', { name, count }))) return;
-    layerOp((d) => deleteLayerCommand(opened.session, d, id));
+    layerOp((d) => deleteLayerCommand(opened.session, d, id, levelId));
   };
 
   useEffect(() => {
@@ -290,20 +331,39 @@ export function App() {
               onDelete={(id) => void onDeleteMap(id)}
             />
             {activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
+            {activeDoc && opened && level && activeDoc.kind === 'battlemap' && (
+              <LevelSwitcher
+                levels={activeDoc.levels}
+                activeId={level.id}
+                showBelow={showBelow}
+                onActive={(id) => setActiveLevels((m) => ({ ...m, [activeDoc.id]: id }))}
+                onAdd={onAddLevel}
+                onRename={onRenameLevel}
+                onDelete={onDeleteLevel}
+                onMove={(id, i) => levelOp((d) => moveLevelCommand(opened.session, d, id, i))}
+                onShowBelow={setShowBelow}
+              />
+            )}
             {activeDoc && opened && (
               <LayerPanel
-                layers={activeDoc.levels[0]?.layers ?? []}
-                activeId={activeLayers[activeDoc.id]}
-                onActive={(id) => setActiveLayers((m) => ({ ...m, [activeDoc.id]: id }))}
+                layers={level?.layers ?? []}
+                activeId={activeLayers[`${activeDoc.id}/${levelId}`]}
+                onActive={(id) =>
+                  setActiveLayers((m) => ({ ...m, [`${activeDoc.id}/${levelId}`]: id }))
+                }
                 onAdd={onAddLayer}
-                onRename={(id, n) => layerOp((d) => renameLayerCommand(opened.session, d, id, n))}
+                onRename={(id, n) =>
+                  layerOp((d) => renameLayerCommand(opened.session, d, id, n, levelId))
+                }
                 onDelete={onDeleteLayer}
-                onMove={(id, i) => layerOp((d) => moveLayerCommand(opened.session, d, id, i))}
+                onMove={(id, i) =>
+                  layerOp((d) => moveLayerCommand(opened.session, d, id, i, levelId))
+                }
                 onVisible={(id, v) =>
-                  layerOp((d) => setLayerVisibleCommand(opened.session, d, id, v))
+                  layerOp((d) => setLayerVisibleCommand(opened.session, d, id, v, levelId))
                 }
                 onVisibility={(id, v: Visibility) =>
-                  layerOp((d) => setLayerVisibilityCommand(opened.session, d, id, v))
+                  layerOp((d) => setLayerVisibilityCommand(opened.session, d, id, v, levelId))
                 }
               />
             )}
