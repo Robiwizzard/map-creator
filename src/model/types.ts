@@ -36,6 +36,8 @@ export interface Project {
   maps: MapRef[];
   grid: Grid;
   vault?: VaultConfig;
+  /** Asset browser: hide assets that are not commercial-safe. */
+  commercialSafeOnly?: boolean;
 }
 
 export type LayerType =

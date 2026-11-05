@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { t } from '../i18n';
 import { ASSET_CATEGORIES, type ManifestWarning } from '../assets/manifest';
-import { searchAssets, type AssetLibrary, type LibraryAsset } from '../assets/library';
+import type { AssetLibrary, LibraryAsset } from '../assets/library';
+import {
+  EMPTY_FILTER,
+  assetPack,
+  facetValues,
+  filterAssets,
+  type BrowseFilter,
+} from '../assets/browse';
 import type { ProjectStore } from '../model/projectStore';
 
 const NO_ALT = '';
@@ -13,7 +20,19 @@ interface Props {
   /** Asset chosen for click placement; omit to disable picking. */
   pickedId?: string | null;
   onPick?: (id: string) => void;
+  /** Persisted commercial-safe-only toggle (stored per project). */
+  commercialSafeOnly?: boolean;
+  onCommercialSafeChange?: (value: boolean) => void;
 }
+
+type FacetKey = 'categories' | 'tags' | 'biomes' | 'cultures' | 'packs';
+const FACETS: { key: FacetKey; pick: (a: LibraryAsset) => string[] }[] = [
+  { key: 'categories', pick: (a) => [a.category] },
+  { key: 'tags', pick: (a) => a.tags },
+  { key: 'biomes', pick: (a) => a.biomes },
+  { key: 'cultures', pick: (a) => a.cultures },
+  { key: 'packs', pick: (a) => [assetPack(a)] },
+];
 
 /** Drag payload type: the asset id of a library entry dragged onto the map. */
 export const ASSET_DRAG_TYPE = 'application/x-map-asset';
@@ -52,10 +71,30 @@ function Thumb({ asset, store }: { asset: LibraryAsset; store?: ProjectStore }) 
 }
 
 /** Simple asset library panel: grouped by category, text search on id and tags. */
-export function AssetLibraryPanel({ library, store, pickedId, onPick }: Props) {
-  const [query, setQuery] = useState('');
+export function AssetLibraryPanel({
+  library,
+  store,
+  pickedId,
+  onPick,
+  commercialSafeOnly = false,
+  onCommercialSafeChange,
+}: Props) {
+  const [filter, setFilter] = useState<BrowseFilter>(EMPTY_FILTER);
+  const query = filter.query;
   const all = useMemo(() => (library ? [...library.assets.values()] : []), [library]);
-  const shown = useMemo(() => searchAssets(all, query), [all, query]);
+  const facets = useMemo(
+    () => FACETS.map((f) => ({ key: f.key, values: facetValues(all, f.pick) })),
+    [all],
+  );
+  const shown = useMemo(
+    () => filterAssets(all, { ...filter, commercialSafeOnly }),
+    [all, filter, commercialSafeOnly],
+  );
+  const toggle = (key: FacetKey, v: string) =>
+    setFilter((f) => ({
+      ...f,
+      [key]: f[key].includes(v) ? f[key].filter((x) => x !== v) : [...f[key], v],
+    }));
   return (
     <fieldset className="grid-settings asset-panel">
       <legend>{t('assets.title')}</legend>
@@ -64,8 +103,37 @@ export function AssetLibraryPanel({ library, store, pickedId, onPick }: Props) {
         value={query}
         placeholder={t('assets.search')}
         aria-label={t('assets.search')}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
       />
+      <label>
+        <input
+          type="checkbox"
+          checked={commercialSafeOnly}
+          onChange={(e) => onCommercialSafeChange?.(e.target.checked)}
+        />{' '}
+        {t('assets.commercialSafe')}
+      </label>
+      {facets.map(
+        ({ key, values }) =>
+          values.length > 0 && (
+            <details key={key} className="asset-facet">
+              <summary>
+                {t(`assets.filter.${key}`)}
+                {filter[key].length > 0 ? ` (${filter[key].length})` : ''}
+              </summary>
+              {values.map((v) => (
+                <label key={v}>
+                  <input
+                    type="checkbox"
+                    checked={filter[key].includes(v)}
+                    onChange={() => toggle(key, v)}
+                  />{' '}
+                  {v}
+                </label>
+              ))}
+            </details>
+          ),
+      )}
       {library && library.warnings.length > 0 && (
         <details className="asset-warnings" open>
           <summary>{t('assets.warnings', { count: library.warnings.length })}</summary>
@@ -87,7 +155,7 @@ export function AssetLibraryPanel({ library, store, pickedId, onPick }: Props) {
               {items.map((a) => (
                 <li
                   key={a.id}
-                  title={`${a.id}\n${a.license} - ${a.author}`}
+                  title={`${a.id}\n${a.license} - ${a.author}\n${a.source}`}
                   draggable={cat !== 'floor'}
                   onDragStart={(e) => {
                     e.dataTransfer.setData(ASSET_DRAG_TYPE, a.id);

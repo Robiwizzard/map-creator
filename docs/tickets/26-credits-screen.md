@@ -15,3 +15,5 @@ A credits screen lists every shipped asset grouped by author and license. Export
 ## Notes
 - Spec: Phase 2 "Credits screen in the app (all shipped assets, grouped by author and license)", Phase 2 done-when, §4.1.
 - Reuses `collectCredits`/`formatCredits` from ticket 16.
+
+- Carry-over from ticket 25 review: the "Commercial-safe only" toggle (`project.commercialSafeOnly`, `isCommercialSafe` in src/assets/browse.ts) only filters the asset browser. Apply it here, too, to the other asset pickers: floor-fill options, wall-texture picker and marker-icon list in src/app/App.tsx. Also clear a picked asset (`pickedId`) when it is hidden by the toggle or filters, and remove the now-unused `searchAssets` in src/assets/library.ts.

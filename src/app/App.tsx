@@ -1021,6 +1021,13 @@ export function App() {
                 library={assetLibrary}
                 store={opened?.session.store}
                 pickedId={pickedAsset}
+                commercialSafeOnly={opened?.session.project.commercialSafeOnly ?? false}
+                onCommercialSafeChange={(value) => {
+                  void run(async (s) => {
+                    s.project = { ...s.project, commercialSafeOnly: value };
+                    s.markProjectDirty();
+                  });
+                }}
                 onPick={(id) => {
                   setPickedAsset(id);
                   setObjectMode('place');
