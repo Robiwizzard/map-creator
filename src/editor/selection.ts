@@ -1,4 +1,4 @@
-import type { MapObject, Opening, Wall } from '../model/types';
+import type { Light, MapObject, Opening, Wall } from '../model/types';
 import { nearestOnWall, openingGeometry } from '../model/walls';
 import { objectSize, type ObjectAsset } from '../model/objects';
 import type { Point } from './grid';
@@ -7,7 +7,7 @@ import type { Point } from './grid';
  * The single selection model: objects now, walls and openings too; markers (ticket 15) add
  * the 'marker' kind without changing anything else.
  */
-export type SelectionKind = 'object' | 'wall' | 'opening' | 'marker';
+export type SelectionKind = 'object' | 'wall' | 'opening' | 'marker' | 'light';
 export interface SelectionItem {
   kind: SelectionKind;
   id: string;
@@ -102,13 +102,23 @@ export interface HitData {
   objects: MapObject[];
   walls: Wall[];
   openings: Opening[];
+  /** Lights, bottom to top (optional: omitted on callers that predate lights). */
+  lights?: Light[];
   assets: (id: string) => ObjectAsset | undefined;
   /** One screen pixel in cells, for tolerances. */
   px: number;
 }
 
-/** What a click at `p` hits: topmost object first, then openings, then walls. */
+/** Lights are picked by their centre handle, a few screen pixels wide (at least 0.25 cells). */
+export const lightHitRadius = (px: number): number => Math.max(0.25, 8 * px);
+
+/** What a click at `p` hits: lights first (small handles), then topmost object, then openings, then walls. */
 export function hitTest(p: Point, d: HitData): SelectionItem | null {
+  const lights = d.lights ?? [];
+  for (let i = lights.length - 1; i >= 0; i--) {
+    if (Math.hypot(p[0] - lights[i].pos[0], p[1] - lights[i].pos[1]) <= lightHitRadius(d.px))
+      return { kind: 'light', id: lights[i].id };
+  }
   for (let i = d.objects.length - 1; i >= 0; i--) {
     const o = d.objects[i];
     if (pointInObject(p, o, d.assets(o.assetId))) return { kind: 'object', id: o.id };
@@ -132,6 +142,9 @@ export function boxHits(box: Box, d: Omit<HitData, 'px'>): Selection {
   const inside = (q: Point) =>
     q[0] >= box.minX && q[0] <= box.maxX && q[1] >= box.minY && q[1] <= box.maxY;
   return [
+    ...(d.lights ?? [])
+      .filter((l) => inside(l.pos))
+      .map((l): SelectionItem => ({ kind: 'light', id: l.id })),
     ...objectsInBox(box, d.objects, d.assets).map((o): SelectionItem => ({
       kind: 'object',
       id: o.id,

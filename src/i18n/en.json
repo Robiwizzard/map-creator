@@ -207,5 +207,22 @@
   "assets.pick": "Place {id}",
   "floor.fill.color": "Colours",
   "floor.fill.asset": "Floor assets",
-  "floor.fill.assetPick": "Floor asset {id}"
+  "floor.fill.assetPick": "Floor asset {id}",
+  "history.addLight": "Place light",
+  "history.moveLights": "Move lights",
+  "history.setLightProps": "Edit lights",
+  "history.deleteLights": "Delete lights",
+  "history.duplicateLights": "Duplicate lights",
+  "lights.title": "Lights",
+  "lights.tool.off": "No tool",
+  "lights.tool.place": "Place light",
+  "lights.tool.select": "Select",
+  "lights.placing": "Click the map to place a light.",
+  "lights.error.missing": "Light not found.",
+  "lights.error.layer": "Lights can only be placed on a lights or custom layer.",
+  "lights.props.title": "Selected lights: {count}",
+  "lights.props.visibility": "Visibility",
+  "lights.props.radius": "Radius (cells)",
+  "lights.props.color": "Colour",
+  "lights.props.intensity": "Intensity (0 to 1)"
 }

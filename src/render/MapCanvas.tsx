@@ -5,6 +5,7 @@ import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
 import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
 import { fillColor } from '../model/floor';
 import { collectObjects, objectSize, variantFile } from '../model/objects';
+import { collectLights } from '../model/lights';
 import {
   applyBox,
   applyClick,
@@ -44,6 +45,10 @@ export interface ObjectTool {
   mode: 'place' | 'select';
 }
 
+export interface LightTool {
+  mode: 'place';
+}
+
 export type SelectionAction = 'rotate90' | 'rotateFree' | 'delete' | 'duplicate';
 
 /** Loads (and caches) the texture for an asset image; calls `onLoaded` when one arrives. */
@@ -80,6 +85,9 @@ interface Props {
   /** Active object tool; omit for none. */
   objectTool?: ObjectTool | null;
   selection?: Selection;
+  /** Active light tool (click to place a light); omit for none. */
+  lightTool?: LightTool | null;
+  onPlaceLight?: (point: Point) => void;
   /** Place the picked asset at a cell-unit point (place tool click or drag-and-drop). */
   onPlace?: (point: Point, assetId?: string) => void;
   onSelect?: (selection: Selection) => void;
@@ -239,6 +247,33 @@ function buildObjects(
   return root;
 }
 
+const hexToNumber = (hex: string): number => {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return Number.isFinite(n) ? n : 0xffcc66;
+};
+
+const GLOW_STEPS = 16;
+
+/** Soft glows: stacked translucent discs approximate a radial gradient; blended additively. */
+function buildLights(layers: Layer[] | undefined): Container {
+  const root = new Container();
+  for (const l of collectLights(layers)) {
+    const g = new Graphics();
+    const color = hexToNumber(l.color);
+    // Each disc adds a little light; the sum is brightest at the centre and fades to zero.
+    for (let i = GLOW_STEPS; i >= 1; i--)
+      g.circle(0, 0, (l.radius * i) / GLOW_STEPS).fill({
+        color,
+        alpha: (l.intensity * 0.5) / GLOW_STEPS,
+      });
+    g.position.set(l.pos[0], l.pos[1]);
+    g.blendMode = 'add';
+    if (l.visibility === 'gm') g.alpha = 0.7;
+    root.addChild(g);
+  }
+  return root;
+}
+
 /** Outlines of the selected objects, shifted by `delta` while they are being dragged. */
 function drawSelection(
   g: Graphics,
@@ -249,13 +284,23 @@ function drawSelection(
 ): void {
   g.clear();
   const ids = new Set(idsOfKind(selection ?? [], 'object'));
-  if (!ids.size) return;
+  const lightIds = new Set(idsOfKind(selection ?? [], 'light'));
+  if (!ids.size && !lightIds.size) return;
   for (const o of collectObjects(layers)) {
     if (!ids.has(o.id)) continue;
     const c = objectCorners(o, assets?.get(o.assetId));
     g.poly(c.flatMap((p) => [p[0] + delta[0], p[1] + delta[1]]));
   }
   g.stroke({ width: 0.05, color: SELECT_COLOR });
+  for (const l of collectLights(layers)) {
+    if (!lightIds.has(l.id)) continue;
+    g.circle(l.pos[0] + delta[0], l.pos[1] + delta[1], l.radius).stroke({
+      width: 0.03,
+      color: SELECT_COLOR,
+      alpha: 0.6,
+    });
+    g.circle(l.pos[0] + delta[0], l.pos[1] + delta[1], 0.2).fill(SELECT_COLOR);
+  }
 }
 
 /** Below this many screen pixels per cell the overlay is skipped (it would be a grey blur). */
@@ -283,6 +328,8 @@ export function MapCanvas({
   assets,
   objectTool,
   selection,
+  lightTool,
+  onPlaceLight,
   onPlace,
   onSelect,
   onObjectsMove,
@@ -311,6 +358,8 @@ export function MapCanvas({
     assets,
     objectTool,
     selection,
+    lightTool,
+    onPlaceLight,
     onPlace,
     onSelect,
     onObjectsMove,
@@ -372,6 +421,8 @@ export function MapCanvas({
       assets,
       objectTool,
       selection,
+      lightTool,
+      onPlaceLight,
       onPlace,
       onSelect,
       onObjectsMove,
@@ -400,6 +451,8 @@ export function MapCanvas({
     assets,
     objectTool,
     selection,
+    lightTool,
+    onPlaceLight,
     onPlace,
     onSelect,
     onObjectsMove,
@@ -460,6 +513,7 @@ export function MapCanvas({
       const preview = new Graphics();
       const walls = new Container();
       const objectsLayer = new Container();
+      const lightsLayer = new Container();
       const selGfx = new Graphics();
       world.addChild(
         bgPlaceholder,
@@ -467,6 +521,7 @@ export function MapCanvas({
         belowFloor,
         floor,
         objectsLayer,
+        lightsLayer,
         walls,
         selGfx,
         preview,
@@ -489,6 +544,8 @@ export function MapCanvas({
         floor.addChild(...buildFloor(latest.current.layers, g, as, tex));
         objectsLayer.removeChildren().forEach((c) => c.destroy());
         objectsLayer.addChild(buildObjects(latest.current.layers, as, tex));
+        lightsLayer.removeChildren().forEach((c) => c.destroy());
+        lightsLayer.addChild(buildLights(latest.current.layers));
         redrawSelection();
         walls.removeChildren().forEach((c) => c.destroy());
         walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId));
@@ -650,6 +707,7 @@ export function MapCanvas({
           objects: collectObjects(latest.current.layers),
           walls: ws,
           openings: ops,
+          lights: collectLights(latest.current.layers),
           assets: (id) => lib?.get(id),
           px: 1 / getVp().scale,
         };
@@ -662,6 +720,11 @@ export function MapCanvas({
           .rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY)
           .fill({ color: SELECT_COLOR, alpha: 0.12 })
           .stroke({ width: 1 / getVp().scale, color: SELECT_COLOR });
+      };
+      const lightDown = (e: PointerEvent): boolean => {
+        if (!latest.current.lightTool || e.button !== 0) return false;
+        latest.current.onPlaceLight?.(pointerCell(e));
+        return true;
       };
       const objectDown = (e: PointerEvent): boolean => {
         const ot = latest.current.objectTool;
@@ -724,7 +787,7 @@ export function MapCanvas({
           e.preventDefault();
           return;
         }
-        if (wallDown(e) || objectDown(e)) return;
+        if (wallDown(e) || lightDown(e) || objectDown(e)) return;
         const tl = latest.current.tool;
         if (e.button === 0 && tl && latest.current.onStroke) {
           stroke = {
@@ -771,8 +834,10 @@ export function MapCanvas({
           dragDelta = [0, 0];
           canvas.releasePointerCapture(e.pointerId);
           if (done.moved) {
-            const ids = idsOfKind(latest.current.selection ?? [], 'object');
-            if (ids.length && done.hit?.kind === 'object') latest.current.onObjectsMove?.(delta);
+            const sel = latest.current.selection ?? [];
+            const ids = [...idsOfKind(sel, 'object'), ...idsOfKind(sel, 'light')];
+            const movable = done.hit?.kind === 'object' || done.hit?.kind === 'light';
+            if (ids.length && movable) latest.current.onObjectsMove?.(delta);
             else redrawSelection();
           } else if (done.wasSelected && done.hit) {
             // Plain click on one of several selected items narrows the selection to it.

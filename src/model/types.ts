@@ -97,6 +97,17 @@ export interface MapObject {
   layerId: string;
 }
 
+/** A light source: a soft additive glow. `radius` is in grid cells, `intensity` is 0..1. */
+export interface Light {
+  id: string;
+  pos: [number, number];
+  radius: number;
+  /** CSS hex colour, e.g. "#ffcc66". */
+  color: string;
+  intensity: number;
+  visibility: Visibility;
+}
+
 export interface Layer {
   id: string;
   name: string;
@@ -115,6 +126,8 @@ export interface Layer {
   openings?: Opening[];
   /** Objects, symbols and custom layers: placed assets. */
   objects?: MapObject[];
+  /** Lights layer (and custom layers): light sources. */
+  lights?: Light[];
 }
 
 export interface Level {

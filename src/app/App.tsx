@@ -9,6 +9,7 @@ import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
+import { LightPanel } from './LightPanel';
 import { AssetImportPanel } from './AssetImportPanel';
 import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
@@ -39,6 +40,15 @@ import {
   snapObjectPos,
   type ObjectPatch,
 } from '../model/objects';
+import {
+  collectLights,
+  deleteLightsCommand,
+  duplicateLightsCommand,
+  moveLightsCommand,
+  placeLightInSession,
+  setLightPropsCommand,
+  type LightPatch,
+} from '../model/lights';
 import type { SelectionAction } from '../render/MapCanvas';
 import type { FloorFill, OpeningKind } from '../model/types';
 import { paintFloorInSession, fillColor, FLOOR_PALETTE } from '../model/floor';
@@ -115,6 +125,7 @@ export function App() {
   const [objectMode, setObjectMode] = useState<ObjectMode>('off');
   const [pickedAsset, setPickedAsset] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>([]);
+  const [lightPlacing, setLightPlacing] = useState(false);
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
   const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
@@ -223,6 +234,7 @@ export function App() {
     activeDoc?.kind === 'battlemap' &&
     floorMode !== 'off' &&
     wallMode === 'off' &&
+    !lightPlacing &&
     objectMode === 'off'
       ? { mode: floorMode, size: brushSize }
       : null;
@@ -233,17 +245,21 @@ export function App() {
     [assetLibrary],
   );
   const objectTool = activeDoc && objectMode !== 'off' ? { mode: objectMode } : null;
+  const lightTool =
+    activeDoc?.kind === 'battlemap' && lightPlacing ? { mode: 'place' as const } : null;
   // Drop selected ids that no longer exist (deleted, undone, other level).
   const levelLayers = level?.layers;
   const validSelection = useMemo(() => {
     if (!levelLayers) return [];
     const objs = new Set(collectObjects(levelLayers).map((o) => o.id));
+    const lightIdSet = new Set(collectLights(levelLayers).map((l) => l.id));
     const { walls, openings } = collectWalls(levelLayers);
     const wallIds = new Set(walls.map((w) => w.id));
     const openingIds = new Set(openings.map((o) => o.id));
     return selection.filter(
       (i) =>
         (i.kind === 'object' && objs.has(i.id)) ||
+        (i.kind === 'light' && lightIdSet.has(i.id)) ||
         (i.kind === 'wall' && wallIds.has(i.id)) ||
         (i.kind === 'opening' && openingIds.has(i.id)),
     );
@@ -253,6 +269,10 @@ export function App() {
   const selectedObjects = useMemo(() => {
     const ids = new Set(idsOfKind(validSelection, 'object'));
     return collectObjects(levelLayers).filter((o) => ids.has(o.id));
+  }, [validSelection, levelLayers]);
+  const selectedLights = useMemo(() => {
+    const ids = new Set(idsOfKind(validSelection, 'light'));
+    return collectLights(levelLayers).filter((l) => ids.has(l.id));
   }, [validSelection, levelLayers]);
   const wallTool =
     activeDoc?.kind === 'battlemap' && wallMode !== 'off'
@@ -305,12 +325,39 @@ export function App() {
       setSelection([{ kind: 'object', id }]);
     });
   };
+  const lightIds = () => idsOfKind(validSelection, 'light');
+  const onPlaceLight = (point: [number, number]) => {
+    if (!activeDoc || !activeId) return;
+    const pos = snapObjectPos(point, [1, 1], 0, activeDoc.grid, snap);
+    void run(async (s) => {
+      const id = await placeLightInSession(s, activeId, { levelId, activeLayerId, pos });
+      setSelection([{ kind: 'light', id }]);
+    });
+  };
+  const onLightPatch = (patch: LightPatch) => {
+    const ids = lightIds();
+    if (!activeId || !ids.length) return;
+    void run((s) =>
+      runLayerCommand(s, activeId, (d) => setLightPropsCommand(s, d, { levelId, ids, patch })),
+    );
+  };
   const onObjectsMove = (rawDelta: [number, number]) => {
     const ids = objectIds();
-    if (!activeId || !activeDoc || !ids.length) return;
+    const lIds = lightIds();
+    if (!activeId || !activeDoc || (!ids.length && !lIds.length)) return;
     let delta = rawDelta;
     const primary = selectedObjects[0];
-    if (snap && primary) {
+    const primaryLight = selectedLights[0];
+    if (snap && !primary && primaryLight) {
+      const to = snapObjectPos(
+        [primaryLight.pos[0] + rawDelta[0], primaryLight.pos[1] + rawDelta[1]],
+        [1, 1],
+        0,
+        activeDoc.grid,
+        true,
+      );
+      delta = [to[0] - primaryLight.pos[0], to[1] - primaryLight.pos[1]];
+    } else if (snap && primary) {
       const to = snapObjectPos(
         [primary.pos[0] + rawDelta[0], primary.pos[1] + rawDelta[1]],
         objectSize(assetLibrary?.assets.get(primary.assetId), primary.scale),
@@ -321,7 +368,12 @@ export function App() {
       delta = [to[0] - primary.pos[0], to[1] - primary.pos[1]];
     }
     void run((s) =>
-      runLayerCommand(s, activeId, (d) => moveObjectsCommand(s, d, { levelId, ids, delta })),
+      runLayerCommand(s, activeId, (d) =>
+        composeCommands(t('history.moveObjects'), [
+          ...(ids.length ? [moveObjectsCommand(s, d, { levelId, ids, delta })] : []),
+          ...(lIds.length ? [moveLightsCommand(s, d, { levelId, ids: lIds, delta })] : []),
+        ]),
+      ),
     );
   };
   const onObjectPatch = (patch: ObjectPatch) => {
@@ -333,22 +385,34 @@ export function App() {
   };
   const onSelectionAction = (action: SelectionAction) => {
     const ids = objectIds();
+    const lIds = lightIds();
     const wallIds = validSelection.filter((i) => i.kind === 'wall').map((i) => i.id);
-    if (!activeId || !opened || (!ids.length && !wallIds.length)) return;
+    if (!activeId || !opened || (!ids.length && !wallIds.length && !lIds.length)) return;
+    if (!ids.length && (action === 'rotate90' || action === 'rotateFree')) return;
     void run((s) =>
       runLayerCommand(s, activeId, (d) => {
         if (action === 'delete') {
           const cmds = [
             ...(ids.length ? [deleteObjectsCommand(s, d, { levelId, ids })] : []),
+            ...(lIds.length ? [deleteLightsCommand(s, d, { levelId, ids: lIds })] : []),
             ...(wallIds.length ? [deleteWallsCommand(s, d, { levelId, wallIds })] : []),
           ];
           setSelection([]);
           return composeCommands(t('history.deleteSelection'), cmds);
         }
         if (action === 'duplicate') {
-          const cmd = duplicateObjectsCommand(s, d, { levelId, ids });
-          setSelection(cmd.newIds.map((id) => ({ kind: 'object', id })));
-          return cmd;
+          const objCmd = ids.length ? duplicateObjectsCommand(s, d, { levelId, ids }) : null;
+          const lightCmd = lIds.length
+            ? duplicateLightsCommand(s, d, { levelId, ids: lIds })
+            : null;
+          setSelection([
+            ...(objCmd?.newIds ?? []).map((id) => ({ kind: 'object' as const, id })),
+            ...(lightCmd?.newIds ?? []).map((id) => ({ kind: 'light' as const, id })),
+          ]);
+          return composeCommands(
+            t('history.duplicateObjects'),
+            [objCmd, lightCmd].filter((c) => c !== null),
+          );
         }
         const degrees = action === 'rotate90' ? 90 : FREE_ROTATE_STEP;
         return rotateObjectsCommand(s, d, { levelId, ids, degrees });
@@ -553,7 +617,10 @@ export function App() {
                 floorAssets={floorAssets}
                 onMode={(m) => {
                   setFloorMode(m);
-                  if (m !== 'off') setObjectMode('off');
+                  if (m !== 'off') {
+                    setObjectMode('off');
+                    setLightPlacing(false);
+                  }
                 }}
                 onSize={setBrushSize}
                 onFill={setFloorFill}
@@ -570,9 +637,25 @@ export function App() {
                   if (m !== 'off') {
                     setFloorMode('off');
                     setWallMode('off');
+                    setLightPlacing(false);
                   }
                 }}
                 onPatch={onObjectPatch}
+              />
+            )}
+            {activeDoc?.kind === 'battlemap' && (
+              <LightPanel
+                placing={lightPlacing}
+                selected={selectedLights}
+                onPlacing={(on) => {
+                  setLightPlacing(on);
+                  if (on) {
+                    setFloorMode('off');
+                    setObjectMode('off');
+                    setWallMode('off');
+                  }
+                }}
+                onPatch={onLightPatch}
               />
             )}
             {activeDoc?.kind === 'battlemap' && (
@@ -586,6 +669,7 @@ export function App() {
                   if (m !== 'off') {
                     setFloorMode('off');
                     setObjectMode('off');
+                    setLightPlacing(false);
                   }
                 }}
                 onClosed={setWallClosed}
@@ -630,6 +714,7 @@ export function App() {
                 setObjectMode('place');
                 setFloorMode('off');
                 setWallMode('off');
+                setLightPlacing(false);
               }}
             />
             {activeDoc && (
@@ -659,6 +744,8 @@ export function App() {
               assets={assetLibrary?.assets}
               objectTool={objectTool}
               selection={validSelection}
+              lightTool={lightTool}
+              onPlaceLight={onPlaceLight}
               onPlace={onPlace}
               onSelect={setSelection}
               onObjectsMove={onObjectsMove}
