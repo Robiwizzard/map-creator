@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import type { AssetLibrary } from '../assets/library';
 import type { Layer, MapDoc } from '../model/types';
+import { filterMarkersForPlayer } from '../model/visibility';
 
 export interface Credit {
   author: string;
@@ -25,11 +26,19 @@ function layerAssetIds(layer: Layer, includeGm: boolean, out: Set<string>): void
   }
 }
 
-/** Every asset id referenced on the map (all levels): objects and asset floor fills. */
+/** Every asset id referenced on the map (all levels): objects, asset floor fills, marker icons. */
 export function collectAssetIds(map: MapDoc, includeGm: boolean): string[] {
   const ids = new Set<string>();
   for (const level of map.levels)
     for (const layer of level.layers) layerAssetIds(layer, includeGm, ids);
+  // Marker icons may be library asset ids; built-in icon names are skipped later (not in library).
+  const markers = includeGm
+    ? map.markers
+    : filterMarkersForPlayer(
+        map.markers,
+        map.levels.flatMap((l) => l.layers),
+      );
+  for (const m of markers) if (m.icon) ids.add(m.icon);
   return [...ids].sort();
 }
 

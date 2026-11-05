@@ -16,6 +16,8 @@ import { VaultSettings } from './VaultSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
+import { CreditsScreen } from './CreditsScreen';
+import { isCommercialSafe } from '../assets/browse';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
@@ -152,6 +154,7 @@ export function App() {
   const [floorFill, setFloorFill] = useState<FloorFill>({ color: FLOOR_PALETTE[0].color });
   const [objectMode, setObjectMode] = useState<ObjectMode>('off');
   const [pickedAsset, setPickedAsset] = useState<string | null>(null);
+  const [showCredits, setShowCredits] = useState(false);
   const [selection, setSelection] = useState<Selection>([]);
   const [lightPlacing, setLightPlacing] = useState(false);
   const [markerMode, setMarkerMode] = useState<MarkerMode>('off');
@@ -283,10 +286,20 @@ export function App() {
       ? { mode: floorMode, size: brushSize }
       : null;
   const floorHex = fillColor(floorFill);
-  const floorAssets = useMemo(
+  const commercialSafeOnly = opened?.session.project.commercialSafeOnly ?? false;
+  /** Library assets, minus non-commercial-safe ones when the project toggle is on. */
+  const pickableAssets = useMemo(
     () =>
-      assetLibrary ? [...assetLibrary.assets.values()].filter((a) => a.category === 'floor') : [],
-    [assetLibrary],
+      assetLibrary
+        ? [...assetLibrary.assets.values()].filter(
+            (a) => !commercialSafeOnly || isCommercialSafe(a),
+          )
+        : [],
+    [assetLibrary, commercialSafeOnly],
+  );
+  const floorAssets = useMemo(
+    () => pickableAssets.filter((a) => a.category === 'floor'),
+    [pickableAssets],
   );
   const objectTool = activeDoc && objectMode !== 'off' ? { mode: objectMode } : null;
   const markerTool = markerMode !== 'off' ? { mode: markerMode } : null;
@@ -344,12 +357,21 @@ export function App() {
     return collectNotes(levelLayers).filter((n) => ids.has(n.id));
   }, [validSelection, levelLayers]);
   const wallTextures = useMemo(
-    () =>
-      assetLibrary
-        ? wallTextureAssets(assetLibrary.assets.values()).map((a) => ({ id: a.id, name: a.id }))
-        : [],
-    [assetLibrary],
+    () => wallTextureAssets(pickableAssets).map((a) => ({ id: a.id, name: a.id })),
+    [pickableAssets],
   );
+  // Clear tool picks that the commercial-safe toggle has hidden.
+  useEffect(() => {
+    if (!commercialSafeOnly || !assetLibrary) return;
+    const hidden = (id: string) => {
+      const a = assetLibrary.assets.get(id);
+      return !!a && !isCommercialSafe(a);
+    };
+    if (wallTextureId && hidden(wallTextureId)) setWallTextureId('');
+    if ('assetId' in floorFill && hidden(floorFill.assetId))
+      setFloorFill({ color: FLOOR_PALETTE[0].color });
+    if (pickedAsset && hidden(pickedAsset)) setPickedAsset(null);
+  }, [commercialSafeOnly, assetLibrary, wallTextureId, floorFill, pickedAsset]);
   const selectedWallTexture =
     collectWalls(levelLayers).walls.find((w) => w.id === selectedWall)?.textureId ?? '';
   const wallTool =
@@ -771,6 +793,9 @@ export function App() {
 
   return (
     <div className="shell">
+      {showCredits && (
+        <CreditsScreen library={assetLibrary} onClose={() => setShowCredits(false)} />
+      )}
       <header>
         <strong>{mapName ?? t('app.title')}</strong>
         <button onClick={() => setNaming(true)}>{t('project.new')}</button>
@@ -790,6 +815,7 @@ export function App() {
         >
           {t('export.obsidian')}
         </button>
+        <button onClick={() => setShowCredits(true)}>{t('help.credits')}</button>
         <input
           type="number"
           min={1}
@@ -939,13 +965,9 @@ export function App() {
                 maps={opened.session.project.maps}
                 selectedMarkers={selectedMarkers}
                 selectedNotes={selectedNotes}
-                iconAssetIds={
-                  assetLibrary
-                    ? [...assetLibrary.assets.values()]
-                        .filter((a) => a.tags.includes('marker-icon'))
-                        .map((a) => a.id)
-                    : []
-                }
+                iconAssetIds={pickableAssets
+                  .filter((a) => a.tags.includes('marker-icon'))
+                  .map((a) => a.id)}
                 onMode={(m) => {
                   setMarkerMode(m);
                   if (m !== 'off') {
@@ -1021,7 +1043,8 @@ export function App() {
                 library={assetLibrary}
                 store={opened?.session.store}
                 pickedId={pickedAsset}
-                commercialSafeOnly={opened?.session.project.commercialSafeOnly ?? false}
+                commercialSafeOnly={commercialSafeOnly}
+                onClearPick={() => setPickedAsset(null)}
                 onCommercialSafeChange={(value) => {
                   void run(async (s) => {
                     s.project = { ...s.project, commercialSafeOnly: value };

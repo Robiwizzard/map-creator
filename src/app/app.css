@@ -233,3 +233,14 @@ body,
   align-items: center;
   gap: 4px;
 }
+
+.credits-screen {
+  position: fixed;
+  inset: 2rem;
+  z-index: 10;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--panel-bg, #fff);
+  color: inherit;
+  border: 1px solid currentColor;
+}

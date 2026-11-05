@@ -83,6 +83,32 @@ describe('credits', () => {
     expect(ids).toEqual(['b-by']);
   });
 
+  it('credits only player-visible marker icons when includeGm is false', async () => {
+    const doc = await map();
+    doc.levels[0].layers.find((l) => l.type === 'objects')!.objects = [];
+    doc.levels[0].layers.find((l) => l.type === 'floor')!.cells = {};
+    doc.markers = [
+      { id: 'm1', pos: [0, 0], icon: 'a-cc0', visibility: 'player' },
+      { id: 'm2', pos: [1, 0], icon: 'd-gm', visibility: 'gm' },
+    ];
+    const ids = () => collectCredits(doc, library, { includeGm: false }).flatMap((c) => c.assetIds);
+    expect(ids()).toEqual(['a-cc0']);
+    const markersLayer = doc.levels[0].layers.find((l) => l.type === 'markers');
+    if (markersLayer) markersLayer.visibility = 'gm';
+    else
+      doc.levels[0].layers.push({
+        id: 'markers',
+        type: 'markers',
+        visibility: 'gm',
+      } as unknown as Layer);
+    expect(ids()).toEqual([]);
+    expect(
+      collectCredits(doc, library, { includeGm: true })
+        .flatMap((c) => c.assetIds)
+        .sort(),
+    ).toEqual(['a-cc0', 'd-gm']);
+  });
+
   it('has no NC notice without NC assets and maps license URLs', async () => {
     const doc = await map();
     doc.levels[0].layers.find((l) => l.type === 'objects')!.objects!.splice(1, 1);

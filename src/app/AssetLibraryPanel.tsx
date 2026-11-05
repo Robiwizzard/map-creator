@@ -20,6 +20,8 @@ interface Props {
   /** Asset chosen for click placement; omit to disable picking. */
   pickedId?: string | null;
   onPick?: (id: string) => void;
+  /** Called when the picked asset is hidden by the commercial-safe toggle or the filters. */
+  onClearPick?: () => void;
   /** Persisted commercial-safe-only toggle (stored per project). */
   commercialSafeOnly?: boolean;
   onCommercialSafeChange?: (value: boolean) => void;
@@ -76,6 +78,7 @@ export function AssetLibraryPanel({
   store,
   pickedId,
   onPick,
+  onClearPick,
   commercialSafeOnly = false,
   onCommercialSafeChange,
 }: Props) {
@@ -90,6 +93,9 @@ export function AssetLibraryPanel({
     () => filterAssets(all, { ...filter, commercialSafeOnly }),
     [all, filter, commercialSafeOnly],
   );
+  useEffect(() => {
+    if (pickedId && !shown.some((a) => a.id === pickedId)) onClearPick?.();
+  }, [pickedId, shown, onClearPick]);
   const toggle = (key: FacetKey, v: string) =>
     setFilter((f) => ({
       ...f,

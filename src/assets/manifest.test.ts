@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseManifest } from './manifest';
-import { buildLibrary, projectManifestSources, searchAssets } from './library';
+import { buildLibrary, projectManifestSources } from './library';
 import { MemoryProjectStore } from '../model/projectStore';
 
 const entry = (over: Record<string, unknown> = {}) => ({
@@ -64,20 +64,6 @@ describe('library', () => {
       'assets/manifest.json',
       'assets/pack/manifest.json',
     ]);
-  });
-  it('searches id and tags', () => {
-    const lib = buildLibrary([
-      {
-        origin: 'shipped',
-        path: 'm',
-        dir: 'd',
-        text: text(entry(), entry({ id: 'test/b', tags: ['tree'] })),
-      },
-    ]);
-    const all = [...lib.assets.values()];
-    expect(searchAssets(all, 'TREE').map((a) => a.id)).toEqual(['test/b']);
-    expect(searchAssets(all, 'test/a').map((a) => a.id)).toEqual(['test/a']);
-    expect(searchAssets(all, '')).toHaveLength(2);
   });
   it('loads the shipped dev placeholder pack without warnings', async () => {
     const { loadAssetLibrary } = await import('./library');

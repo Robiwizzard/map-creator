@@ -105,12 +105,3 @@ export async function loadAssetLibrary(store?: ProjectStore): Promise<AssetLibra
   if (store) sources.push(...(await projectManifestSources(store)));
   return buildLibrary(sources);
 }
-
-/** Plain text filter on id and tags. */
-export function searchAssets(assets: LibraryAsset[], query: string): LibraryAsset[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return assets;
-  return assets.filter(
-    (a) => a.id.toLowerCase().includes(q) || a.tags.some((tag) => tag.toLowerCase().includes(q)),
-  );
-}
