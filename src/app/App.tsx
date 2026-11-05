@@ -33,6 +33,7 @@ import {
 } from '../generators/area';
 import { listGenerators } from '../generators/framework';
 import '../generators/battlemap/furnishRoom';
+import '../generators/battlemap/buildingLayout';
 import '../generators/battlemap/outdoorScatter';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
