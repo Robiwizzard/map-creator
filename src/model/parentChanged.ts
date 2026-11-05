@@ -55,6 +55,12 @@ const isFinite4 = (r: Bounds) =>
 const targetOf = (m: Marker): string | null => (m.target ? m.target.split('#')[0] : null);
 const linkSig = (m: Marker) => JSON.stringify([m.pos, m.levelId, m.target, m.linkArea]);
 
+/** Streets and rivers draw wider than their centre line: pad by half the width (at least 1). */
+function settlementPad(item: SettlementItem): number {
+  const w = (item as { width?: number }).width;
+  return typeof w === 'number' ? Math.max(1, w / 2) : 1;
+}
+
 function snapshot(doc: MapDoc): Snapshot {
   const items = new Map<string, Entry>();
   const links = new Map<string, Link>();
@@ -96,7 +102,7 @@ function snapshot(doc: MapDoc): Snapshot {
           const pts = itemPoints(item);
           items.set(`${base}/settlement/${k}/${item.id}`, {
             sig: JSON.stringify([item, vis]),
-            rect: pts.length ? rectOf(pts, 1) : EVERYTHING,
+            rect: pts.length ? rectOf(pts, settlementPad(item)) : EVERYTHING,
           });
         }
       for (const n of ly.notes ?? [])

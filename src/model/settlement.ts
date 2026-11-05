@@ -1,4 +1,4 @@
-import type { Layer, Visibility } from './types';
+import type { Layer, LayerType, Visibility } from './types';
 
 /**
  * Settlement map data (ticket 37). Items live on the level's layers like walls and objects do
@@ -158,25 +158,79 @@ export function itemPoints(item: SettlementItem): Pt[] {
   return [...(it.points ?? []), ...(it.towers ?? []), ...(it.pos ? [it.pos] : [])];
 }
 
-/** Player view of one layer's settlement content: every `gm` item is removed. */
+/**
+ * Player view of one layer's settlement content: every `gm` item is removed. Dependents that
+ * live on other layers are pruned level-wide by `pruneSettlementDependents`.
+ */
 export function filterSettlement(s: SettlementContent): SettlementContent {
   const out: SettlementContent = {};
   for (const k of SETTLEMENT_KEYS) {
     const items = s[k] as { visibility: Visibility }[] | undefined;
     if (items) (out as Record<string, unknown>)[k] = items.filter((x) => x.visibility === 'player');
   }
-  // Dependents of a removed item go with it.
-  if (out.walls && s.gates) {
-    const ids = new Set(out.walls.map((w) => w.id));
-    out.gates = out.gates!.filter((g) => ids.has(g.wallId));
-  }
-  if (out.blocks && s.lots) {
-    const hidden = new Set(
-      (s.blocks ?? []).filter((b) => b.visibility !== 'player').map((b) => b.id),
-    );
-    out.lots = out.lots!.filter((l) => !hidden.has(l.blockId));
-  }
   return out;
+}
+
+/**
+ * Across a whole level (already player-filtered): drop gates whose wall is gone, lots whose
+ * block is gone, and clear a gate's `roadId` when its street is gone.
+ */
+export function pruneSettlementDependents(layers: Layer[]): Layer[] {
+  const walls = new Set<string>();
+  const blocks = new Set<string>();
+  const streets = new Set<string>();
+  for (const l of layers) {
+    for (const w of l.settlement?.walls ?? []) walls.add(w.id);
+    for (const b of l.settlement?.blocks ?? []) blocks.add(b.id);
+    for (const st of l.settlement?.streets ?? []) streets.add(st.id);
+  }
+  return layers.map((l) => {
+    const s = l.settlement;
+    if (!s || (!s.gates && !s.lots)) return l;
+    const out: SettlementContent = { ...s };
+    if (s.gates)
+      out.gates = s.gates
+        .filter((g) => walls.has(g.wallId))
+        .map((g) => {
+          if (!g.roadId || streets.has(g.roadId)) return g;
+          const rest = { ...g };
+          delete rest.roadId;
+          return rest;
+        });
+    if (s.lots) out.lots = s.lots.filter((x) => blocks.has(x.blockId));
+    return { ...l, settlement: out };
+  });
+}
+
+export type SettlementKey = (typeof SETTLEMENT_KEYS)[number];
+
+/** Base layer type that holds each kind of item. */
+export const LAYER_FOR_KEY: Record<SettlementKey, LayerType> = {
+  walls: 'walls',
+  gates: 'walls',
+  streets: 'streets',
+  blocks: 'blocks',
+  lots: 'blocks',
+  landmarks: 'landmarks',
+  rivers: 'water',
+  waterBodies: 'water',
+  labels: 'labels',
+};
+
+/** Find a settlement item by id on any layer (hidden ones too). */
+export function findSettlementItem(
+  layers: Layer[],
+  id: string,
+): { key: SettlementKey; item: SettlementItem; layer: Layer } | null {
+  for (const layer of layers) {
+    for (const key of SETTLEMENT_KEYS) {
+      const item = (layer.settlement?.[key] as { id: string }[] | undefined)?.find(
+        (x) => x.id === id,
+      );
+      if (item) return { key, item: item as SettlementItem, layer };
+    }
+  }
+  return null;
 }
 
 /**

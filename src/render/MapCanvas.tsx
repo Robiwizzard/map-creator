@@ -10,6 +10,10 @@ import {
   TilingSprite,
 } from 'pixi.js';
 import { buildSettlement } from './settlementGraphics';
+import { createSettlementPointer } from './settlementTool';
+import { drawSettlementSelection, selectedVertexAt } from './settlementSelection';
+import type { SettlementPick, SettlementTool } from '../editor/settlementTools';
+import { collectSettlement } from '../model/settlement';
 import { INK_THEME, inkTint, usesInkTheme } from './themes/ink';
 import { rasterizeSvg, rasterSizeFor } from './crispness';
 import { isSvgFile, SvgTextureCache } from './svgTextures';
@@ -82,6 +86,8 @@ export interface MarkerTool {
   mode: 'marker' | 'note';
 }
 
+export type { SettlementPick, SettlementTool };
+
 export type SelectionAction = 'rotate90' | 'rotateFree' | 'delete' | 'duplicate';
 
 /** Loads (and caches) the texture for an asset image; calls `onLoaded` when one arrives. */
@@ -132,6 +138,11 @@ interface Props {
   markers?: Marker[];
   /** Active marker / GM note tool (click to place); omit for none. */
   markerTool?: MarkerTool | null;
+  /** Active settlement drawing tool (settlement maps); omit for none. */
+  settlementTool?: SettlementTool | null;
+  onSettlementPick?: (pick: SettlementPick) => void;
+  /** A vertex of the selected settlement item was dragged. */
+  onSettlementVertexMove?: (id: string, index: number, to: Point) => void;
   onPlaceMarker?: (point: Point, mode: 'marker' | 'note') => void;
   /** Double-click on a marker that has a target (single click in View mode). */
   onOpenMarker?: (markerId: string) => void;
@@ -478,12 +489,14 @@ function drawSelection(
   assets: Map<string, LibraryAsset> | undefined,
   selection: Selection | undefined,
   delta: Point,
+  scale: number,
 ): void {
   g.clear();
   const ids = new Set(idsOfKind(selection ?? [], 'object'));
   const lightIds = new Set(idsOfKind(selection ?? [], 'light'));
   const markerIds = new Set(idsOfKind(selection ?? [], 'marker'));
   const noteIds = new Set(idsOfKind(selection ?? [], 'note'));
+  drawSettlementSelection(g, layers, selection, delta, SELECT_COLOR, 1 / scale);
   if (!ids.size && !lightIds.size && !markerIds.size && !noteIds.size) return;
   const anchors = [
     ...(markers ?? []).filter((m) => markerIds.has(m.id)).map((m) => m.pos),
@@ -546,6 +559,9 @@ export function MapCanvas({
   areaHighlight,
   markers,
   markerTool,
+  settlementTool,
+  onSettlementPick,
+  onSettlementVertexMove,
   onPlaceMarker,
   onOpenMarker,
   viewMode,
@@ -585,6 +601,9 @@ export function MapCanvas({
     areaHighlight,
     markers,
     markerTool,
+    settlementTool,
+    onSettlementPick,
+    onSettlementVertexMove,
     onPlaceMarker,
     onOpenMarker,
     viewMode,
@@ -596,6 +615,7 @@ export function MapCanvas({
   });
   const resetWall = useRef<() => void>(() => undefined);
   const resetAreaRef = useRef<() => void>(() => undefined);
+  const resetSettlement = useRef<() => void>(() => undefined);
   const dropToCell = useRef<(clientX: number, clientY: number) => Point>(() => [0, 0]);
   /** Asset image textures by "<assetId>|<file>"; null when the image failed to load. */
   const textures = useRef(new Map<string, Texture | null>());
@@ -687,6 +707,9 @@ export function MapCanvas({
       areaHighlight,
       markers,
       markerTool,
+      settlementTool,
+      onSettlementPick,
+      onSettlementVertexMove,
       onPlaceMarker,
       onOpenMarker,
       viewMode,
@@ -727,6 +750,9 @@ export function MapCanvas({
     areaHighlight,
     markers,
     markerTool,
+    settlementTool,
+    onSettlementPick,
+    onSettlementVertexMove,
     onPlaceMarker,
     onOpenMarker,
     onPlace,
@@ -740,6 +766,8 @@ export function MapCanvas({
   useEffect(() => resetWall.current(), [wallMode, mapId]);
   const areaMode = areaTool?.mode;
   useEffect(() => resetAreaRef.current(), [areaMode, mapId]);
+  const settlementKey = `${settlementTool?.mode}/${settlementTool?.landmarkType}/${settlementTool?.closed}`;
+  useEffect(() => resetSettlement.current(), [settlementKey, mapId]);
 
   const file = background?.file;
   useEffect(() => {
@@ -821,6 +849,7 @@ export function MapCanvas({
           latest.current.assets,
           latest.current.selection,
           dragDelta,
+          viewScale.current,
         );
       const drawAreaHighlight = () => {
         areaGfx.clear();
@@ -871,6 +900,7 @@ export function MapCanvas({
       const setVp = (vp: Viewport) => viewports.current.set(latest.current.mapId, vp);
 
       let svgBucket = 0;
+      let selScale = 0;
       const draw = () => {
         const vp = getVp();
         world.position.set(vp.x, vp.y);
@@ -878,6 +908,10 @@ export function MapCanvas({
         setScale(vp.scale);
         // SVG symbols re-rasterise when the zoom crosses a raster-size bucket.
         viewScale.current = vp.scale;
+        if (vp.scale !== selScale) {
+          selScale = vp.scale;
+          redrawSelection();
+        }
         const bucket = rasterSizeFor(1, vp.scale, window.devicePixelRatio || 1);
         if (bucket !== svgBucket) {
           svgBucket = bucket;
@@ -1040,10 +1074,25 @@ export function MapCanvas({
           lights: collectLights(layers),
           markers: latest.current.markers,
           notes: collectNotes(layers),
+          settlement: collectSettlement(layers),
           assets: (id) => lib?.get(id),
           px: 1 / getVp().scale,
         };
       };
+      const settlementPtr = createSettlementPointer({
+        preview,
+        scale: () => getVp().scale,
+        cell: pointerCell,
+        snap: snapped,
+        tool: () => latest.current.settlementTool,
+        onPick: (pick) => latest.current.onSettlementPick?.(pick),
+        capture: (id) => canvas.setPointerCapture(id),
+        release: (id) => canvas.releasePointerCapture(id),
+        vertexAt: (p, radius) =>
+          selectedVertexAt(realLayers(), latest.current.selection, p, radius),
+        onVertexMove: (id, index, to) => latest.current.onSettlementVertexMove?.(id, index, to),
+      });
+      resetSettlement.current = settlementPtr.reset;
       const drawBox = () => {
         preview.clear();
         if (!box) return;
@@ -1156,7 +1205,9 @@ export function MapCanvas({
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
           const wt = latest.current.wallTool;
-          if (latest.current.areaTool?.mode === 'polygon' && areaPoly) {
+          if (settlementPtr.key(e)) {
+            // Handled by the settlement tool.
+          } else if (latest.current.areaTool?.mode === 'polygon' && areaPoly) {
             if (e.key === 'Enter') finishArea();
             else if (e.key === 'Escape') resetArea();
           } else if (wt?.mode === 'wall' && drawing) {
@@ -1211,7 +1262,16 @@ export function MapCanvas({
           e.preventDefault();
           return;
         }
-        if (areaDown(e) || wallDown(e) || lightDown(e) || markerDown(e) || objectDown(e)) return;
+        const selecting = latest.current.objectTool?.mode === 'select';
+        if (
+          settlementPtr.down(e, selecting) ||
+          areaDown(e) ||
+          wallDown(e) ||
+          lightDown(e) ||
+          markerDown(e) ||
+          objectDown(e)
+        )
+          return;
         const tl = latest.current.tool;
         if (e.button === 0 && tl && latest.current.onStroke) {
           stroke = {
@@ -1236,6 +1296,8 @@ export function MapCanvas({
         if (panning) {
           setVp(panBy(getVp(), e.movementX, e.movementY));
           draw();
+        } else if (settlementPtr.move(e)) {
+          // Settlement tool preview drawn.
         } else if (objDrag) {
           const p = pointerCell(e);
           const d: Point = [p[0] - objDrag.start[0], p[1] - objDrag.start[1]];
@@ -1269,6 +1331,7 @@ export function MapCanvas({
         }
       };
       const onUp = (e: PointerEvent) => {
+        if (settlementPtr.up(e)) return;
         if (areaStroke) {
           const points = areaStroke;
           resetArea();
@@ -1301,12 +1364,14 @@ export function MapCanvas({
               ...idsOfKind(sel, 'light'),
               ...idsOfKind(sel, 'marker'),
               ...idsOfKind(sel, 'note'),
+              ...idsOfKind(sel, 'settlement'),
             ];
             const movable =
               done.hit?.kind === 'object' ||
               done.hit?.kind === 'light' ||
               done.hit?.kind === 'marker' ||
-              done.hit?.kind === 'note';
+              done.hit?.kind === 'note' ||
+              done.hit?.kind === 'settlement';
             if (ids.length && movable) latest.current.onObjectsMove?.(delta);
             else redrawSelection();
           } else if (done.wasSelected && done.hit) {
@@ -1362,6 +1427,10 @@ export function MapCanvas({
       const onDblClick = (e: MouseEvent) => {
         const cur = latest.current;
         if (cur.viewMode) return;
+        if (cur.settlementTool) {
+          settlementPtr.finish();
+          return;
+        }
         if (cur.areaTool) {
           finishArea();
           return;
@@ -1393,6 +1462,7 @@ export function MapCanvas({
       rebuildFloor.current = () => undefined;
       resetWall.current = () => undefined;
       resetAreaRef.current = () => undefined;
+      resetSettlement.current = () => undefined;
       dropToCell.current = () => [0, 0];
       offEvents?.();
       void init.then(() => {

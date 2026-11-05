@@ -2,11 +2,14 @@ import type { GmNote, Light, MapObject, Marker, Opening, Wall } from '../model/t
 import { nearestOnWall, openingGeometry } from '../model/walls';
 import { objectSize, type ObjectAsset } from '../model/objects';
 import type { Point } from './grid';
+import { settlementBoxHits, settlementHit, type SettlementSet } from './settlementHit';
 
 /**
- * The single selection model: objects, walls, openings, lights, markers and GM notes.
+ * The single selection model: objects, walls, openings, lights, markers, GM notes and settlement
+ * items (street, lot, settlement wall, ... one kind: the id says which).
  */
-export type SelectionKind = 'object' | 'wall' | 'opening' | 'marker' | 'light' | 'note';
+export type SelectionKind =
+  'object' | 'wall' | 'opening' | 'marker' | 'light' | 'note' | 'settlement';
 export interface SelectionItem {
   kind: SelectionKind;
   id: string;
@@ -106,6 +109,8 @@ export interface HitData {
   /** Map markers and GM notes (optional: omitted on callers that predate ticket 15). */
   markers?: Marker[];
   notes?: GmNote[];
+  /** Settlement items of the visible layers (settlement maps). */
+  settlement?: SettlementSet;
   assets: (id: string) => ObjectAsset | undefined;
   /** One screen pixel in cells, for tolerances. */
   px: number;
@@ -149,7 +154,9 @@ export function hitTest(p: Point, d: HitData): SelectionItem | null {
       return { kind: 'opening', id: o.id };
   }
   const hit = nearestOnWall(d.walls, p, 8 * d.px);
-  return hit ? { kind: 'wall', id: hit.wallId } : null;
+  if (hit) return { kind: 'wall', id: hit.wallId };
+  const sid = d.settlement && settlementHit(p, d.settlement, d.px);
+  return sid ? { kind: 'settlement', id: sid } : null;
 }
 
 /** Everything inside a box: objects by bounding box, walls with a vertex inside. */
@@ -173,5 +180,9 @@ export function boxHits(box: Box, d: Omit<HitData, 'px'>): Selection {
     ...d.walls
       .filter((w) => w.points.some(inside))
       .map((w): SelectionItem => ({ kind: 'wall', id: w.id })),
+    ...(d.settlement ? settlementBoxHits(box, d.settlement) : []).map((id): SelectionItem => ({
+      kind: 'settlement',
+      id,
+    })),
   ];
 }

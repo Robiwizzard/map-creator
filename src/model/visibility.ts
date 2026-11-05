@@ -1,4 +1,4 @@
-import { filterSettlement } from './settlement';
+import { filterSettlement, pruneSettlementDependents } from './settlement';
 import type { Layer, MapDoc, Marker, Project } from './types';
 
 const isPlayer = (x: { visibility: string }) => x.visibility === 'player';
@@ -22,7 +22,7 @@ function filterLayer(layer: Layer): Layer {
 
 /** Layers a player may see: `gm` layers are dropped, the rest lose their `gm` items. */
 export function filterLayersForPlayer(layers: Layer[]): Layer[] {
-  return layers.filter(isPlayer).map(filterLayer);
+  return pruneSettlementDependents(layers.filter(isPlayer).map(filterLayer));
 }
 
 /**

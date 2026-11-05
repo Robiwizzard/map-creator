@@ -147,6 +147,8 @@ interface Where {
 }
 
 function findLevel(doc: MapDoc, where: Where) {
+  // Settlement maps have their own walls (settlementEdit.ts): battlemap wall tools stay out.
+  if (doc.kind !== 'battlemap') throw new ProjectError(t('walls.error.battlemap'));
   const level = where.levelId ? doc.levels.find((l) => l.id === where.levelId) : doc.levels[0];
   const layer = level?.layers.find((l) => l.id === where.layerId);
   if (!level || !layer) throw new ProjectError(t('layers.error.missing'));

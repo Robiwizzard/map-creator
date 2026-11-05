@@ -21,6 +21,8 @@ import { CreditsScreen } from './CreditsScreen';
 import { isCommercialSafe } from '../assets/browse';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
+import { SettlementPanel } from './SettlementPanel';
+import { useSettlementEditor } from './useSettlementEditor';
 import { GeneratorPanel } from './GeneratorPanel';
 import { AreaPanel, type AreaPanelMode } from './AreaPanel';
 import {
@@ -66,6 +68,13 @@ import {
 import { snapPoint } from '../editor/snap';
 import { idsOfKind, type Selection } from '../editor/selection';
 import { composeCommands } from '../model/commands';
+import { collectSettlement, itemPoints, type SettlementItem } from '../model/settlement';
+import {
+  deleteSettlementItemsCommand,
+  duplicateSettlementItemsCommand,
+  isDuplicable,
+  moveSettlementItemsCommand,
+} from '../model/settlementEdit';
 import {
   FREE_ROTATE_STEP,
   collectObjects,
@@ -371,12 +380,18 @@ export function App() {
     const openingIds = new Set(openings.map((o) => o.id));
     const markerIdSet = new Set(visibleMarkers.map((m) => m.id));
     const noteIdSet = new Set(collectNotes(levelLayers).map((n) => n.id));
+    const settlementIdSet = new Set(
+      Object.values(collectSettlement(levelLayers)).flatMap((items: { id: string }[]) =>
+        items.map((i) => i.id),
+      ),
+    );
     return selection.filter(
       (i) =>
         (i.kind === 'object' && objs.has(i.id)) ||
         (i.kind === 'light' && lightIdSet.has(i.id)) ||
         (i.kind === 'marker' && markerIdSet.has(i.id)) ||
         (i.kind === 'note' && noteIdSet.has(i.id)) ||
+        (i.kind === 'settlement' && settlementIdSet.has(i.id)) ||
         (i.kind === 'wall' && wallIds.has(i.id)) ||
         (i.kind === 'opening' && openingIds.has(i.id)),
     );
@@ -421,6 +436,34 @@ export function App() {
     activeDoc?.kind === 'battlemap' && wallMode !== 'off'
       ? { mode: wallMode, closed: wallClosed }
       : null;
+  const settle = useSettlementEditor({
+    activeId,
+    doc: activeDoc,
+    levelId,
+    activeLayerId,
+    layers: levelLayers,
+    selection: validSelection,
+    setSelection,
+    run,
+    selectActive: objectMode === 'select',
+    activateSelect: () => {
+      setObjectMode('select');
+      setFloorMode('off');
+      setWallMode('off');
+      setLightPlacing(false);
+      setMarkerMode('off');
+      setAreaMode('off');
+    },
+    deactivateSelect: () => setObjectMode('off'),
+    deactivateOthers: () => {
+      setObjectMode('off');
+      setFloorMode('off');
+      setWallMode('off');
+      setLightPlacing(false);
+      setMarkerMode('off');
+      setAreaMode('off');
+    },
+  });
   const anyOtherTool =
     floorMode !== 'off' ||
     wallMode !== 'off' ||
@@ -429,7 +472,11 @@ export function App() {
     lightPlacing;
   // Picking another tool ends the area tool (the area itself stays selected).
   useEffect(() => {
-    if (anyOtherTool) setAreaMode('off');
+    if (anyOtherTool) {
+      setAreaMode('off');
+      settle.reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anyOtherTool]);
   // An area belongs to one map level.
   const areaKey = `${activeId}/${levelId}`;
@@ -501,6 +548,7 @@ export function App() {
     setLightPlacing(false);
     setMarkerMode('off');
     setWallMode('off');
+    settle.reset();
   };
   const onStroke = (cells: string[], erase: boolean) => {
     if (!activeId) return;
@@ -617,12 +665,28 @@ export function App() {
     const lIds = lightIds();
     const mIds = markerIds();
     const nIds = noteIds();
-    if (!activeId || !activeDoc || (!ids.length && !lIds.length && !mIds.length && !nIds.length))
+    const sIds = settle.ids;
+    if (
+      !activeId ||
+      !activeDoc ||
+      (!ids.length && !lIds.length && !mIds.length && !nIds.length && !sIds.length)
+    )
       return;
     let delta = rawDelta;
     const primary = selectedObjects[0];
     const primaryLight = selectedLights[0] ?? selectedMarkers[0] ?? selectedNotes[0];
-    if (snap && !primary && primaryLight) {
+    const settlementRef =
+      settle.selected[0] && itemPoints(settle.selected[0].item as SettlementItem)[0];
+    if (snap && !primary && !primaryLight && settlementRef) {
+      const to = snapObjectPos(
+        [settlementRef[0] + rawDelta[0], settlementRef[1] + rawDelta[1]],
+        [1, 1],
+        0,
+        activeDoc.grid,
+        true,
+      );
+      delta = [to[0] - settlementRef[0], to[1] - settlementRef[1]];
+    } else if (snap && !primary && primaryLight) {
       const to = snapObjectPos(
         [primaryLight.pos[0] + rawDelta[0], primaryLight.pos[1] + rawDelta[1]],
         [1, 1],
@@ -648,6 +712,7 @@ export function App() {
           ...(lIds.length ? [moveLightsCommand(s, d, { levelId, ids: lIds, delta })] : []),
           ...(mIds.length ? [moveMarkersCommand(s, d, { ids: mIds, delta })] : []),
           ...(nIds.length ? [moveNotesCommand(s, d, { levelId, ids: nIds, delta })] : []),
+          ...(sIds.length ? [moveSettlementItemsCommand(s, d, { levelId, ids: sIds, delta })] : []),
         ]),
       ),
     );
@@ -665,10 +730,13 @@ export function App() {
     const wallIds = validSelection.filter((i) => i.kind === 'wall').map((i) => i.id);
     const mIds = markerIds();
     const nIds = noteIds();
-    const any = ids.length || wallIds.length || lIds.length || mIds.length || nIds.length;
+    const sIds = settle.ids;
+    const sDup = activeDoc ? sIds.filter((id) => isDuplicable(activeDoc, levelId, id)) : [];
+    const any =
+      ids.length || wallIds.length || lIds.length || mIds.length || nIds.length || sIds.length;
     if (!activeId || !opened || !any) return;
     if (!ids.length && (action === 'rotate90' || action === 'rotateFree')) return;
-    if (!ids.length && !lIds.length && action === 'duplicate') return;
+    if (!ids.length && !lIds.length && !sDup.length && action === 'duplicate') return;
     void run((s) =>
       runLayerCommand(s, activeId, (d) => {
         if (action === 'delete') {
@@ -678,6 +746,7 @@ export function App() {
             ...(wallIds.length ? [deleteWallsCommand(s, d, { levelId, wallIds })] : []),
             ...(mIds.length ? [deleteMarkersCommand(s, d, { ids: mIds })] : []),
             ...(nIds.length ? [deleteNotesCommand(s, d, { levelId, ids: nIds })] : []),
+            ...(sIds.length ? [deleteSettlementItemsCommand(s, d, { levelId, ids: sIds })] : []),
           ];
           setSelection([]);
           return composeCommands(t('history.deleteSelection'), cmds);
@@ -687,13 +756,17 @@ export function App() {
           const lightCmd = lIds.length
             ? duplicateLightsCommand(s, d, { levelId, ids: lIds })
             : null;
+          const settleCmd = sDup.length
+            ? duplicateSettlementItemsCommand(s, d, { levelId, ids: sDup })
+            : null;
           setSelection([
             ...(objCmd?.newIds ?? []).map((id) => ({ kind: 'object' as const, id })),
             ...(lightCmd?.newIds ?? []).map((id) => ({ kind: 'light' as const, id })),
+            ...(settleCmd?.newIds ?? []).map((id) => ({ kind: 'settlement' as const, id })),
           ]);
           return composeCommands(
             t('history.duplicateObjects'),
-            [objCmd, lightCmd].filter((c) => c !== null),
+            [objCmd, lightCmd, settleCmd].filter((c) => c !== null),
           );
         }
         const degrees = action === 'rotate90' ? 90 : FREE_ROTATE_STEP;
@@ -1054,6 +1127,16 @@ export function App() {
                 onPatch={onObjectPatch}
               />
             )}
+            {!viewMode && activeDoc?.kind === 'settlement' && (
+              <SettlementPanel
+                mode={settle.panelMode}
+                settings={settle.settings}
+                selected={settle.selected}
+                onMode={settle.onMode}
+                onSettings={settle.onSettings}
+                onPatch={settle.onPatch}
+              />
+            )}
             {!viewMode && activeDoc?.kind === 'battlemap' && (
               <LightPanel
                 placing={lightPlacing}
@@ -1281,6 +1364,9 @@ export function App() {
               onPlaceLight={onPlaceLight}
               markers={visibleMarkers}
               markerTool={markerTool}
+              settlementTool={settle.tool}
+              onSettlementPick={settle.onPick}
+              onSettlementVertexMove={settle.onVertexMove}
               onPlaceMarker={onPlaceMarker}
               onOpenMarker={onOpenMarker}
               onPlace={onPlace}

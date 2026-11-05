@@ -1,0 +1,4 @@
+{
+  "enterable": ["house", "tavern-inn", "shop", "smithy", "temple", "keep-hall"],
+  "nonEnterable": ["yard", "garden", "warehouse", "stable", "ruin"]
+}
