@@ -79,6 +79,24 @@ export interface Opening {
   visibility: Visibility;
 }
 
+/** An asset placed on the map. `pos` is the object's centre in grid-cell units. */
+export interface MapObject {
+  id: string;
+  /** Library asset id. May not resolve (missing pack): the object is kept and drawn as a placeholder. */
+  assetId: string;
+  pos: [number, number];
+  /** Degrees, clockwise. */
+  rotation: number;
+  /** Multiplies the asset footprint. */
+  scale: number;
+  flip: { x: boolean; y: boolean };
+  /** Index into the asset's `variants` (0 = the base image, n = variants[n - 1]). */
+  variant?: number;
+  visibility: Visibility;
+  /** The layer that holds the object. */
+  layerId: string;
+}
+
 export interface Layer {
   id: string;
   name: string;
@@ -95,6 +113,8 @@ export interface Layer {
   walls?: Wall[];
   /** Walls layers only: doors and windows on the walls above. */
   openings?: Opening[];
+  /** Objects, symbols and custom layers: placed assets. */
+  objects?: MapObject[];
 }
 
 export interface Level {

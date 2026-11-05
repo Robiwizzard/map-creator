@@ -7,6 +7,7 @@ import {
   addOpeningCommand,
   addWallCommand,
   deleteWallCommand,
+  deleteWallsCommand,
   moveVertexCommand,
   runWallInSession,
   wallSpans,
@@ -88,6 +89,35 @@ describe('walls and openings', () => {
     undoActive(s, id);
     expect(layer().walls).toHaveLength(1);
     expect(layer().openings).toHaveLength(1);
+  });
+
+  it('deletes several walls and their openings in one undoable step', async () => {
+    const { s, id, layer } = await setup('none');
+    await runWallInSession(s, id, {}, (d, w) => addWallCommand(s, d, { ...w, points: L }));
+    await runWallInSession(s, id, {}, (d, w) =>
+      addWallCommand(s, d, {
+        ...w,
+        points: [
+          [10, 10],
+          [14, 10],
+        ],
+      }),
+    );
+    await runWallInSession(s, id, {}, (d, w) =>
+      addOpeningCommand(s, d, { ...w, point: [12, 10], kind: 'door' }),
+    );
+    const wallIds = layer().walls!.map((w) => w.id);
+    expect(wallIds).toHaveLength(2);
+    await runWallInSession(s, id, {}, (d, w) =>
+      deleteWallsCommand(s, d, { levelId: w.levelId, wallIds }),
+    );
+    expect(layer().walls).toBeUndefined();
+    expect(layer().openings).toBeUndefined();
+    undoActive(s, id);
+    expect(layer().walls).toHaveLength(2);
+    expect(layer().openings).toHaveLength(1);
+    redoActive(s, id);
+    expect(layer().walls).toBeUndefined();
   });
 
   it('moves and deletes a wall that is not on the active layer', async () => {

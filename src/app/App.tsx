@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { t } from '../i18n';
@@ -7,22 +7,41 @@ import { MapTree } from './MapTree';
 import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
-import { AssetLibraryPanel } from './AssetLibraryPanel';
+import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
+import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { AssetImportPanel } from './AssetImportPanel';
 import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
 import { FloorPanel, type FloorMode } from './FloorPanel';
 import { WallPanel, type WallMode } from './WallPanel';
 import {
+  collectWalls,
   addOpeningCommand,
   addWallCommand,
   deleteWallCommand,
+  deleteWallsCommand,
   moveVertexCommand,
   runWallInSession,
 } from '../model/walls';
 import { snapPoint } from '../editor/snap';
-import type { OpeningKind } from '../model/types';
-import { paintFloorInSession, FLOOR_PALETTE } from '../model/floor';
+import { idsOfKind, type Selection } from '../editor/selection';
+import { composeCommands } from '../model/commands';
+import {
+  FREE_ROTATE_STEP,
+  collectObjects,
+  deleteObjectsCommand,
+  duplicateObjectsCommand,
+  moveObjectsCommand,
+  objectSize,
+  placeObjectInSession,
+  rotateObjectsCommand,
+  setObjectPropsCommand,
+  snapObjectPos,
+  type ObjectPatch,
+} from '../model/objects';
+import type { SelectionAction } from '../render/MapCanvas';
+import type { FloorFill, OpeningKind } from '../model/types';
+import { paintFloorInSession, fillColor, FLOOR_PALETTE } from '../model/floor';
 import type { BrushSize } from '../editor/floor';
 import {
   addLayerInSession,
@@ -92,11 +111,13 @@ export function App() {
   const [showBelow, setShowBelow] = useState(false);
   const [floorMode, setFloorMode] = useState<FloorMode>('off');
   const [brushSize, setBrushSize] = useState<BrushSize>(1);
-  const [floorColor, setFloorColor] = useState(FLOOR_PALETTE[0].id);
+  const [floorFill, setFloorFill] = useState<FloorFill>({ color: FLOOR_PALETTE[0].color });
+  const [objectMode, setObjectMode] = useState<ObjectMode>('off');
+  const [pickedAsset, setPickedAsset] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>([]);
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
   const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
-  const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
@@ -199,10 +220,40 @@ export function App() {
   };
   const activeLayerId = activeDoc ? activeLayers[`${activeDoc.id}/${levelId}`] : undefined;
   const floorTool =
-    activeDoc?.kind === 'battlemap' && floorMode !== 'off' && wallMode === 'off'
+    activeDoc?.kind === 'battlemap' &&
+    floorMode !== 'off' &&
+    wallMode === 'off' &&
+    objectMode === 'off'
       ? { mode: floorMode, size: brushSize }
       : null;
-  const floorHex = FLOOR_PALETTE.find((c) => c.id === floorColor)?.color ?? FLOOR_PALETTE[0].color;
+  const floorHex = fillColor(floorFill);
+  const floorAssets = useMemo(
+    () =>
+      assetLibrary ? [...assetLibrary.assets.values()].filter((a) => a.category === 'floor') : [],
+    [assetLibrary],
+  );
+  const objectTool = activeDoc && objectMode !== 'off' ? { mode: objectMode } : null;
+  // Drop selected ids that no longer exist (deleted, undone, other level).
+  const levelLayers = level?.layers;
+  const validSelection = useMemo(() => {
+    if (!levelLayers) return [];
+    const objs = new Set(collectObjects(levelLayers).map((o) => o.id));
+    const { walls, openings } = collectWalls(levelLayers);
+    const wallIds = new Set(walls.map((w) => w.id));
+    const openingIds = new Set(openings.map((o) => o.id));
+    return selection.filter(
+      (i) =>
+        (i.kind === 'object' && objs.has(i.id)) ||
+        (i.kind === 'wall' && wallIds.has(i.id)) ||
+        (i.kind === 'opening' && openingIds.has(i.id)),
+    );
+  }, [selection, levelLayers]);
+  const selectedWall = validSelection.find((i) => i.kind === 'wall')?.id ?? null;
+  const setSelectedWall = (id: string | null) => setSelection(id ? [{ kind: 'wall', id }] : []);
+  const selectedObjects = useMemo(() => {
+    const ids = new Set(idsOfKind(validSelection, 'object'));
+    return collectObjects(levelLayers).filter((o) => ids.has(o.id));
+  }, [validSelection, levelLayers]);
   const wallTool =
     activeDoc?.kind === 'battlemap' && wallMode !== 'off'
       ? { mode: wallMode, closed: wallClosed }
@@ -233,14 +284,81 @@ export function App() {
         levelId,
         activeLayerId,
         cells,
-        fill: erase ? null : { color: floorHex },
+        fill: erase ? null : floorFill,
+      }),
+    );
+  };
+  const objectIds = () => idsOfKind(validSelection, 'object');
+  const onPlace = (point: [number, number], assetId?: string) => {
+    const asset = assetLibrary?.assets.get(assetId ?? pickedAsset ?? '');
+    if (!activeId || !asset || asset.category === 'floor') return;
+    void run(async (s) => {
+      const id = await placeObjectInSession(s, activeId, {
+        levelId,
+        activeLayerId,
+        assetId: asset.id,
+        category: asset.category,
+        pos: point,
+        asset,
+        snap,
+      });
+      setSelection([{ kind: 'object', id }]);
+    });
+  };
+  const onObjectsMove = (rawDelta: [number, number]) => {
+    const ids = objectIds();
+    if (!activeId || !activeDoc || !ids.length) return;
+    let delta = rawDelta;
+    const primary = selectedObjects[0];
+    if (snap && primary) {
+      const to = snapObjectPos(
+        [primary.pos[0] + rawDelta[0], primary.pos[1] + rawDelta[1]],
+        objectSize(assetLibrary?.assets.get(primary.assetId), primary.scale),
+        primary.rotation,
+        activeDoc.grid,
+        true,
+      );
+      delta = [to[0] - primary.pos[0], to[1] - primary.pos[1]];
+    }
+    void run((s) =>
+      runLayerCommand(s, activeId, (d) => moveObjectsCommand(s, d, { levelId, ids, delta })),
+    );
+  };
+  const onObjectPatch = (patch: ObjectPatch) => {
+    const ids = objectIds();
+    if (!activeId || !ids.length) return;
+    void run((s) =>
+      runLayerCommand(s, activeId, (d) => setObjectPropsCommand(s, d, { levelId, ids, patch })),
+    );
+  };
+  const onSelectionAction = (action: SelectionAction) => {
+    const ids = objectIds();
+    const wallIds = validSelection.filter((i) => i.kind === 'wall').map((i) => i.id);
+    if (!activeId || !opened || (!ids.length && !wallIds.length)) return;
+    void run((s) =>
+      runLayerCommand(s, activeId, (d) => {
+        if (action === 'delete') {
+          const cmds = [
+            ...(ids.length ? [deleteObjectsCommand(s, d, { levelId, ids })] : []),
+            ...(wallIds.length ? [deleteWallsCommand(s, d, { levelId, wallIds })] : []),
+          ];
+          setSelection([]);
+          return composeCommands(t('history.deleteSelection'), cmds);
+        }
+        if (action === 'duplicate') {
+          const cmd = duplicateObjectsCommand(s, d, { levelId, ids });
+          setSelection(cmd.newIds.map((id) => ({ kind: 'object', id })));
+          return cmd;
+        }
+        const degrees = action === 'rotate90' ? 90 : FREE_ROTATE_STEP;
+        return rotateObjectsCommand(s, d, { levelId, ids, degrees });
       }),
     );
   };
   const onWallDelete = () => {
     const wallId = selectedWall;
     if (!wallId || !opened) return;
-    setSelectedWall(null);
+    setSelection([]);
     wallOp((d, w) => deleteWallCommand(opened.session, d, { ...w, wallId }));
   };
   const onAddLevel = () => {
@@ -431,10 +549,30 @@ export function App() {
               <FloorPanel
                 mode={floorMode}
                 size={brushSize}
-                colorId={floorColor}
-                onMode={setFloorMode}
+                fill={floorFill}
+                floorAssets={floorAssets}
+                onMode={(m) => {
+                  setFloorMode(m);
+                  if (m !== 'off') setObjectMode('off');
+                }}
                 onSize={setBrushSize}
-                onColor={setFloorColor}
+                onFill={setFloorFill}
+              />
+            )}
+            {activeDoc && (
+              <ObjectPanel
+                mode={objectMode}
+                pickedId={pickedAsset}
+                selected={selectedObjects}
+                assets={assetLibrary?.assets}
+                onMode={(m) => {
+                  setObjectMode(m);
+                  if (m !== 'off') {
+                    setFloorMode('off');
+                    setWallMode('off');
+                  }
+                }}
+                onPatch={onObjectPatch}
               />
             )}
             {activeDoc?.kind === 'battlemap' && (
@@ -445,7 +583,10 @@ export function App() {
                 hasSelection={!!selectedWall}
                 onMode={(m) => {
                   setWallMode(m);
-                  if (m !== 'off') setFloorMode('off');
+                  if (m !== 'off') {
+                    setFloorMode('off');
+                    setObjectMode('off');
+                  }
                 }}
                 onClosed={setWallClosed}
                 onKind={setOpeningKind}
@@ -480,7 +621,17 @@ export function App() {
               library={assetLibrary}
               onChanged={reloadAssets}
             />
-            <AssetLibraryPanel library={assetLibrary} store={opened?.session.store} />
+            <AssetLibraryPanel
+              library={assetLibrary}
+              store={opened?.session.store}
+              pickedId={pickedAsset}
+              onPick={(id) => {
+                setPickedAsset(id);
+                setObjectMode('place');
+                setFloorMode('off');
+                setWallMode('off');
+              }}
+            />
             {activeDoc && (
               <BackgroundSettings
                 background={activeDoc.background}
@@ -505,6 +656,14 @@ export function App() {
               wallTool={wallTool}
               snap={snapFn}
               selectedWallId={selectedWall}
+              assets={assetLibrary?.assets}
+              objectTool={objectTool}
+              selection={validSelection}
+              onPlace={onPlace}
+              onSelect={setSelection}
+              onObjectsMove={onObjectsMove}
+              onSelectionAction={onSelectionAction}
+              dragType={ASSET_DRAG_TYPE}
               onWallDraw={onWallDraw}
               onVertexMove={(wallId, index, to) =>
                 wallOp((d, w) => moveVertexCommand(opened.session, d, { ...w, wallId, index, to }))

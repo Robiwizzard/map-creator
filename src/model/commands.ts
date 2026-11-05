@@ -5,6 +5,15 @@ export interface Command {
   undo(): void;
 }
 
+/** Several commands as one undo step. Undo runs them in reverse order. */
+export function composeCommands(label: string, cmds: Command[]): Command {
+  return {
+    label,
+    do: () => cmds.forEach((c) => c.do()),
+    undo: () => [...cmds].reverse().forEach((c) => c.undo()),
+  };
+}
+
 export const HISTORY_LIMIT = 200;
 
 /** Undo/redo stacks for one scope (a map, or the project tree). In memory only. */

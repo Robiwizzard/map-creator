@@ -193,3 +193,12 @@ body,
 .asset-warnings {
   color: #8a1f1f;
 }
+
+.asset-pick {
+  padding: 0;
+  border: 2px solid transparent;
+  background: none;
+}
+.asset-pick[aria-pressed='true'] {
+  border-color: #e0a030;
+}

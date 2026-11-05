@@ -10,7 +10,13 @@ const SEARCH = 'search';
 interface Props {
   library: AssetLibrary | null;
   store?: ProjectStore;
+  /** Asset chosen for click placement; omit to disable picking. */
+  pickedId?: string | null;
+  onPick?: (id: string) => void;
 }
+
+/** Drag payload type: the asset id of a library entry dragged onto the map. */
+export const ASSET_DRAG_TYPE = 'application/x-map-asset';
 
 export function warningText(w: ManifestWarning): string {
   const params = { manifest: w.manifest, id: w.id ?? '', field: w.field ?? '' };
@@ -46,7 +52,7 @@ function Thumb({ asset, store }: { asset: LibraryAsset; store?: ProjectStore }) 
 }
 
 /** Simple asset library panel: grouped by category, text search on id and tags. */
-export function AssetLibraryPanel({ library, store }: Props) {
+export function AssetLibraryPanel({ library, store, pickedId, onPick }: Props) {
   const [query, setQuery] = useState('');
   const all = useMemo(() => (library ? [...library.assets.values()] : []), [library]);
   const shown = useMemo(() => searchAssets(all, query), [all, query]);
@@ -79,8 +85,27 @@ export function AssetLibraryPanel({ library, store }: Props) {
             <h4>{t(`assets.category.${cat}`)}</h4>
             <ul className="asset-grid">
               {items.map((a) => (
-                <li key={a.id} title={`${a.id}\n${a.license} - ${a.author}`}>
-                  <Thumb asset={a} store={a.origin === 'project' ? store : undefined} />
+                <li
+                  key={a.id}
+                  title={`${a.id}\n${a.license} - ${a.author}`}
+                  draggable={cat !== 'floor'}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(ASSET_DRAG_TYPE, a.id);
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                >
+                  {onPick && cat !== 'floor' ? (
+                    <button
+                      className="asset-pick"
+                      aria-pressed={pickedId === a.id}
+                      aria-label={t('assets.pick', { id: a.id })}
+                      onClick={() => onPick(a.id)}
+                    >
+                      <Thumb asset={a} store={a.origin === 'project' ? store : undefined} />
+                    </button>
+                  ) : (
+                    <Thumb asset={a} store={a.origin === 'project' ? store : undefined} />
+                  )}
                   <small>{a.id.split('/').pop()}</small>
                 </li>
               ))}

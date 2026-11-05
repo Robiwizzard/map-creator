@@ -10,6 +10,8 @@ export interface LibraryAsset extends AssetEntry {
   dir: string;
   /** Resolved image URL for shipped assets; project assets load via the store. */
   url?: string;
+  /** Resolves any file in the asset's directory (variants) to a URL, for shipped assets. */
+  resolveUrl?: (file: string) => string | undefined;
 }
 
 export interface AssetLibrary {
@@ -45,6 +47,7 @@ export function buildLibrary(sources: ManifestSource[]): AssetLibrary {
         origin: src.origin,
         dir: src.dir,
         url: src.resolveUrl?.(e.file),
+        resolveUrl: src.resolveUrl,
       });
     }
   }

@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
 import { t } from '../i18n';
 import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
 import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
 import { fillColor } from '../model/floor';
+import { collectObjects, objectSize, variantFile } from '../model/objects';
+import {
+  applyBox,
+  applyClick,
+  boxHits,
+  boxOf,
+  hasItem,
+  hitTest,
+  objectCorners,
+  idsOfKind,
+  type HitData,
+  type Selection,
+} from '../editor/selection';
+import type { LibraryAsset } from '../assets/library';
 import {
   collectWalls,
   nearestOnWall,
@@ -25,6 +39,15 @@ export interface FloorTool {
   mode: 'brush' | 'rect' | 'erase';
   size: BrushSize;
 }
+
+export interface ObjectTool {
+  mode: 'place' | 'select';
+}
+
+export type SelectionAction = 'rotate90' | 'rotateFree' | 'delete' | 'duplicate';
+
+/** Loads (and caches) the texture for an asset image; calls `onLoaded` when one arrives. */
+type TextureGetter = (asset: LibraryAsset, file: string) => Texture | undefined;
 
 interface Props {
   /** Identifies the map; each map remembers its own pan and zoom. */
@@ -52,6 +75,19 @@ interface Props {
   onWallSelect?: (wallId: string | null) => void;
   onOpening?: (point: Point) => void;
   onWallDelete?: () => void;
+  /** Asset library, for drawing objects and asset floor fills. */
+  assets?: Map<string, LibraryAsset>;
+  /** Active object tool; omit for none. */
+  objectTool?: ObjectTool | null;
+  selection?: Selection;
+  /** Place the picked asset at a cell-unit point (place tool click or drag-and-drop). */
+  onPlace?: (point: Point, assetId?: string) => void;
+  onSelect?: (selection: Selection) => void;
+  /** Move the selected objects by a delta in cells (one drag). */
+  onObjectsMove?: (delta: Point) => void;
+  onSelectionAction?: (action: SelectionAction) => void;
+  /** MIME type carrying an asset id in a drag from the library. */
+  dragType?: string;
 }
 
 const WALL_COLOR = 0x2b2620;
@@ -114,21 +150,40 @@ function drawOpening(g: Graphics, w: Wall, o: Opening): void {
 }
 
 /** One Graphics per layer, rebuilt only when the layer content changes (never per frame). */
-function buildFloor(layers: Layer[] | undefined, grid: Grid): Graphics[] {
+function buildFloor(
+  layers: Layer[] | undefined,
+  grid: Grid,
+  assets: Map<string, LibraryAsset> | undefined,
+  getTexture: TextureGetter,
+): Graphics[] {
   const out: Graphics[] = [];
   for (const layer of layers ?? []) {
     if (!layer.visible || !layer.cells) continue;
-    const byColor = new Map<string, string[]>();
+    // Group cells by fill: colour, or asset id (textured once its image has loaded).
+    const byFill = new Map<string, { keys: string[]; assetId?: string }>();
     for (const [key, cell] of Object.entries(layer.cells)) {
-      const c = fillColor(cell.fill);
-      const list = byColor.get(c);
-      if (list) list.push(key);
-      else byColor.set(c, [key]);
+      const id = 'assetId' in cell.fill ? `asset:${cell.fill.assetId}` : fillColor(cell.fill);
+      const group = byFill.get(id);
+      if (group) group.keys.push(key);
+      else
+        byFill.set(id, {
+          keys: [key],
+          assetId: 'assetId' in cell.fill ? cell.fill.assetId : undefined,
+        });
     }
     const g = new Graphics();
-    for (const [color, keys] of byColor) {
-      addCells(g, keys, grid);
-      g.fill(color);
+    for (const [id, group] of byFill) {
+      addCells(g, group.keys, grid);
+      const asset = group.assetId ? assets?.get(group.assetId) : undefined;
+      const tex = asset ? getTexture(asset, asset.file) : undefined;
+      if (asset && tex) {
+        // One texture repeat per cell: pxPerCell texture pixels span one grid cell.
+        g.fill({
+          texture: tex,
+          textureSpace: 'global',
+          matrix: new Matrix().scale(1 / asset.pxPerCell, 1 / asset.pxPerCell),
+        });
+      } else g.fill(group.assetId ? '#9a9a9a' : id);
     }
     out.push(g);
   }
@@ -141,6 +196,66 @@ function addCells(g: Graphics, keys: Iterable<string>, grid: Grid): void {
     if (!isHex(grid)) g.rect(cell.a, cell.b, 1, 1);
     else g.poly(cellCorners(cell, grid).flat());
   }
+}
+
+const PLACEHOLDER_MISSING = 0x8a2b20;
+const PLACEHOLDER_LOADING = 0x8a8070;
+const SELECT_COLOR = 0xe0a030;
+
+/** Sprites for placed objects; a placeholder box when the asset or its image is missing. */
+function buildObjects(
+  layers: Layer[] | undefined,
+  assets: Map<string, LibraryAsset> | undefined,
+  getTexture: TextureGetter,
+): Container {
+  const root = new Container();
+  for (const o of collectObjects(layers)) {
+    const asset = assets?.get(o.assetId);
+    const [w, h] = objectSize(asset, o.scale);
+    const tex = asset ? getTexture(asset, variantFile(asset, o.variant)) : undefined;
+    let node: Sprite | Graphics;
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.scale.set((o.flip.x ? -w : w) / tex.width, (o.flip.y ? -h : h) / tex.height);
+      node = sp;
+    } else {
+      const color = asset ? PLACEHOLDER_LOADING : PLACEHOLDER_MISSING;
+      node = new Graphics()
+        .rect(-w / 2, -h / 2, w, h)
+        .fill({ color, alpha: 0.25 })
+        .stroke({ width: 0.04, color })
+        .moveTo(-w / 2, -h / 2)
+        .lineTo(w / 2, h / 2)
+        .moveTo(w / 2, -h / 2)
+        .lineTo(-w / 2, h / 2)
+        .stroke({ width: 0.03, color });
+    }
+    node.position.set(o.pos[0], o.pos[1]);
+    node.rotation = (o.rotation * Math.PI) / 180;
+    if (o.visibility === 'gm') node.alpha = 0.7;
+    root.addChild(node);
+  }
+  return root;
+}
+
+/** Outlines of the selected objects, shifted by `delta` while they are being dragged. */
+function drawSelection(
+  g: Graphics,
+  layers: Layer[] | undefined,
+  assets: Map<string, LibraryAsset> | undefined,
+  selection: Selection | undefined,
+  delta: Point,
+): void {
+  g.clear();
+  const ids = new Set(idsOfKind(selection ?? [], 'object'));
+  if (!ids.size) return;
+  for (const o of collectObjects(layers)) {
+    if (!ids.has(o.id)) continue;
+    const c = objectCorners(o, assets?.get(o.assetId));
+    g.poly(c.flatMap((p) => [p[0] + delta[0], p[1] + delta[1]]));
+  }
+  g.stroke({ width: 0.05, color: SELECT_COLOR });
 }
 
 /** Below this many screen pixels per cell the overlay is skipped (it would be a grey blur). */
@@ -165,6 +280,14 @@ export function MapCanvas({
   onWallSelect,
   onOpening,
   onWallDelete,
+  assets,
+  objectTool,
+  selection,
+  onPlace,
+  onSelect,
+  onObjectsMove,
+  onSelectionAction,
+  dragType,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewports = useRef(new Map<string, Viewport>());
@@ -185,8 +308,43 @@ export function MapCanvas({
     onWallSelect,
     onOpening,
     onWallDelete,
+    assets,
+    objectTool,
+    selection,
+    onPlace,
+    onSelect,
+    onObjectsMove,
+    onSelectionAction,
+    dragType,
   });
   const resetWall = useRef<() => void>(() => undefined);
+  const dropToCell = useRef<(clientX: number, clientY: number) => Point>(() => [0, 0]);
+  /** Asset image textures by "<assetId>|<file>"; null when the image failed to load. */
+  const textures = useRef(new Map<string, Texture | null>());
+  const loading = useRef(new Set<string>());
+  const getTexture = useRef<TextureGetter>(() => undefined);
+  getTexture.current = (asset, file) => {
+    const key = `${asset.id}|${file}`;
+    if (textures.current.has(key)) return textures.current.get(key) ?? undefined;
+    if (loading.current.has(key)) return undefined;
+    loading.current.add(key);
+    void (async () => {
+      let tex: Texture | null;
+      try {
+        const url = asset.resolveUrl?.(file) ?? (file === asset.file ? asset.url : undefined);
+        const bytes = url
+          ? new Uint8Array(await (await fetch(url)).arrayBuffer())
+          : await store.readBinary(`${asset.dir}/${file}`);
+        tex = Texture.from(await createImageBitmap(new Blob([bytes as BlobPart])));
+      } catch {
+        tex = null;
+      }
+      loading.current.delete(key);
+      textures.current.set(key, tex);
+      rebuildFloor.current();
+    })();
+    return undefined;
+  };
   const rebuildFloor = useRef<() => void>(() => undefined);
   const texture = useRef<Texture | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
@@ -211,6 +369,14 @@ export function MapCanvas({
       onWallSelect,
       onOpening,
       onWallDelete,
+      assets,
+      objectTool,
+      selection,
+      onPlace,
+      onSelect,
+      onObjectsMove,
+      onSelectionAction,
+      dragType,
     };
     rebuildFloor.current();
     redraw.current();
@@ -231,6 +397,14 @@ export function MapCanvas({
     onWallSelect,
     onOpening,
     onWallDelete,
+    assets,
+    objectTool,
+    selection,
+    onPlace,
+    onSelect,
+    onObjectsMove,
+    onSelectionAction,
+    dragType,
   ]);
 
   const wallMode = wallTool?.mode;
@@ -285,12 +459,37 @@ export function MapCanvas({
       const floor = new Container();
       const preview = new Graphics();
       const walls = new Container();
-      world.addChild(bgPlaceholder, bgSprite, belowFloor, floor, walls, preview);
+      const objectsLayer = new Container();
+      const selGfx = new Graphics();
+      world.addChild(
+        bgPlaceholder,
+        bgSprite,
+        belowFloor,
+        floor,
+        objectsLayer,
+        walls,
+        selGfx,
+        preview,
+      );
+      let dragDelta: Point = [0, 0];
+      const redrawSelection = () =>
+        drawSelection(
+          selGfx,
+          latest.current.layers,
+          latest.current.assets,
+          latest.current.selection,
+          dragDelta,
+        );
       rebuildFloor.current = () => {
         for (const c of [belowFloor, floor]) c.removeChildren().forEach((g) => g.destroy());
         const g = latest.current.grid;
-        belowFloor.addChild(...buildFloor(latest.current.belowLayers, g));
-        floor.addChild(...buildFloor(latest.current.layers, g));
+        const tex = (a: LibraryAsset, f: string) => getTexture.current(a, f);
+        const as = latest.current.assets;
+        belowFloor.addChild(...buildFloor(latest.current.belowLayers, g, as, tex));
+        floor.addChild(...buildFloor(latest.current.layers, g, as, tex));
+        objectsLayer.removeChildren().forEach((c) => c.destroy());
+        objectsLayer.addChild(buildObjects(latest.current.layers, as, tex));
+        redrawSelection();
         walls.removeChildren().forEach((c) => c.destroy());
         walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId));
       };
@@ -342,6 +541,10 @@ export function MapCanvas({
           gridGfx.lineTo(x2 * vp.scale + vp.x, y2 * vp.scale + vp.y);
         }
         gridGfx.stroke({ width: 1, color: 0x2b2620, alpha: 0.35 });
+      };
+      dropToCell.current = (cx, cy) => {
+        const rect = canvas.getBoundingClientRect();
+        return screenToCell([cx - rect.left, cy - rect.top], getVp());
       };
       redraw.current = draw;
       draw();
@@ -432,6 +635,55 @@ export function MapCanvas({
         }
         return true;
       };
+      // Object tool: place on click, select (click / shift-click / box) and drag-move.
+      let objDrag: {
+        start: Point;
+        hit: ReturnType<typeof hitTest>;
+        wasSelected: boolean;
+        moved: boolean;
+      } | null = null;
+      let box: { from: Point; to: Point; moved: boolean } | null = null;
+      const hitData = (): HitData => {
+        const { walls: ws, openings: ops } = collectWalls(latest.current.layers);
+        const lib = latest.current.assets;
+        return {
+          objects: collectObjects(latest.current.layers),
+          walls: ws,
+          openings: ops,
+          assets: (id) => lib?.get(id),
+          px: 1 / getVp().scale,
+        };
+      };
+      const drawBox = () => {
+        preview.clear();
+        if (!box) return;
+        const b = boxOf(box.from, box.to);
+        preview
+          .rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY)
+          .fill({ color: SELECT_COLOR, alpha: 0.12 })
+          .stroke({ width: 1 / getVp().scale, color: SELECT_COLOR });
+      };
+      const objectDown = (e: PointerEvent): boolean => {
+        const ot = latest.current.objectTool;
+        if (!ot || e.button !== 0) return false;
+        const p = pointerCell(e);
+        if (ot.mode === 'place') {
+          latest.current.onPlace?.(p);
+          return true;
+        }
+        const cur = latest.current.selection ?? [];
+        const hit = hitTest(p, hitData());
+        const wasSelected = !!hit && hasItem(cur, hit);
+        if (!hit || !(wasSelected && !e.shiftKey)) {
+          const next = applyClick(cur, hit, e.shiftKey);
+          latest.current.onSelect?.(next);
+          latest.current.selection = next;
+        }
+        if (hit && !e.shiftKey) objDrag = { start: p, hit, wasSelected, moved: false };
+        else if (!hit) box = { from: p, to: p, moved: false };
+        canvas.setPointerCapture(e.pointerId);
+        return true;
+      };
       const onKeyDown = (e: KeyboardEvent) => {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
@@ -439,6 +691,16 @@ export function MapCanvas({
           if (wt?.mode === 'wall' && drawing) {
             if (e.key === 'Enter') finishWall();
             else if (e.key === 'Escape') resetWall.current();
+          } else if (latest.current.objectTool?.mode === 'select') {
+            const act = latest.current.onSelectionAction;
+            const key = e.key.toLowerCase();
+            const ctrl = e.ctrlKey || e.metaKey;
+            if (key === 'r' && !ctrl && !e.altKey) act?.(e.shiftKey ? 'rotateFree' : 'rotate90');
+            else if (e.key === 'Delete' || e.key === 'Backspace') act?.('delete');
+            else if (key === 'd' && ctrl) {
+              e.preventDefault();
+              act?.('duplicate');
+            }
           } else if (
             wt?.mode === 'select' &&
             (e.key === 'Delete' || e.key === 'Backspace') &&
@@ -462,7 +724,7 @@ export function MapCanvas({
           e.preventDefault();
           return;
         }
-        if (wallDown(e)) return;
+        if (wallDown(e) || objectDown(e)) return;
         const tl = latest.current.tool;
         if (e.button === 0 && tl && latest.current.onStroke) {
           stroke = {
@@ -478,6 +740,18 @@ export function MapCanvas({
         if (panning) {
           setVp(panBy(getVp(), e.movementX, e.movementY));
           draw();
+        } else if (objDrag) {
+          const p = pointerCell(e);
+          const d: Point = [p[0] - objDrag.start[0], p[1] - objDrag.start[1]];
+          if (objDrag.moved || Math.hypot(d[0], d[1]) * getVp().scale > 4) {
+            objDrag.moved = true;
+            dragDelta = d;
+            redrawSelection();
+          }
+        } else if (box) {
+          box.to = pointerCell(e);
+          box.moved = true;
+          drawBox();
         } else if (stroke) {
           stroke.points.push(pointerCell(e));
           drawPreview();
@@ -490,6 +764,33 @@ export function MapCanvas({
         }
       };
       const onUp = (e: PointerEvent) => {
+        if (objDrag) {
+          const done = objDrag;
+          const delta = dragDelta;
+          objDrag = null;
+          dragDelta = [0, 0];
+          canvas.releasePointerCapture(e.pointerId);
+          if (done.moved) {
+            const ids = idsOfKind(latest.current.selection ?? [], 'object');
+            if (ids.length && done.hit?.kind === 'object') latest.current.onObjectsMove?.(delta);
+            else redrawSelection();
+          } else if (done.wasSelected && done.hit) {
+            // Plain click on one of several selected items narrows the selection to it.
+            latest.current.onSelect?.([done.hit]);
+          }
+          return;
+        }
+        if (box) {
+          const done = box;
+          box = null;
+          preview.clear();
+          canvas.releasePointerCapture(e.pointerId);
+          if (done.moved) {
+            const hits = boxHits(boxOf(done.from, done.to), hitData());
+            latest.current.onSelect?.(applyBox(latest.current.selection ?? [], hits, e.shiftKey));
+          }
+          return;
+        }
         if (drag) {
           const done = drag;
           drag = null;
@@ -536,6 +837,7 @@ export function MapCanvas({
       redraw.current = () => undefined;
       rebuildFloor.current = () => undefined;
       resetWall.current = () => undefined;
+      dropToCell.current = () => [0, 0];
       offEvents?.();
       void init.then(() => {
         if (ready && el.contains(app.canvas)) app.destroy(true);
@@ -550,7 +852,22 @@ export function MapCanvas({
 
   return (
     <>
-      <div ref={host} style={{ position: 'absolute', inset: 0 }} />
+      <div
+        ref={host}
+        style={{ position: 'absolute', inset: 0 }}
+        onDragOver={(e) => {
+          if (dragType && e.dataTransfer.types.includes(dragType)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={(e) => {
+          const id = dragType ? e.dataTransfer.getData(dragType) : '';
+          if (!id) return;
+          e.preventDefault();
+          onPlace?.(dropToCell.current(e.clientX, e.clientY), id);
+        }}
+      />
       {missing && (
         <div className="background-warning" role="alert">
           {t('background.missing', { file: missing })}

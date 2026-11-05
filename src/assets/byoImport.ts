@@ -111,7 +111,7 @@ export class PackExistsError extends Error {
   }
 }
 
-const isPng =(name: string) => /\.png$/i.test(name);
+const isPng = (name: string) => /\.png$/i.test(name);
 
 /**
  * Copy PNGs into `assets/<pack>/` and write `manifest.json`. Returns the pack directory.

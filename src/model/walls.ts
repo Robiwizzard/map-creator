@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import type { Command } from './commands';
+import { composeCommands, type Command } from './commands';
 import { targetLayer } from './layers';
 import { loadMap } from './mapActions';
 import { ProjectError, type ProjectSession } from './projectIO';
@@ -247,6 +247,26 @@ export function deleteWallCommand(
     walls: d.walls.filter((w) => w.id !== opts.wallId),
     openings: d.openings.filter((o) => o.wallId !== opts.wallId),
   }));
+}
+
+/** Delete several walls (and their openings) as one undo step, even across layers. */
+export function deleteWallsCommand(
+  session: ProjectSession,
+  doc: MapDoc,
+  opts: { levelId?: string; wallIds: string[] },
+): Command {
+  const byLayer = new Map<string, Set<string>>();
+  for (const wallId of opts.wallIds) {
+    const layerId = wallLayerId(doc, { levelId: opts.levelId, layerId: '' }, wallId);
+    byLayer.set(layerId, (byLayer.get(layerId) ?? new Set()).add(wallId));
+  }
+  const cmds = [...byLayer].map(([layerId, ids]) =>
+    wallCommand(session, doc, { levelId: opts.levelId, layerId }, t('history.deleteWall'), (d) => ({
+      walls: d.walls.filter((w) => !ids.has(w.id)),
+      openings: d.openings.filter((o) => !ids.has(o.wallId)),
+    })),
+  );
+  return composeCommands(t('history.deleteWall'), cmds);
 }
 
 /**

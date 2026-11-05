@@ -1,0 +1,143 @@
+import type { MapObject, Opening, Wall } from '../model/types';
+import { nearestOnWall, openingGeometry } from '../model/walls';
+import { objectSize, type ObjectAsset } from '../model/objects';
+import type { Point } from './grid';
+
+/**
+ * The single selection model: objects now, walls and openings too; markers (ticket 15) add
+ * the 'marker' kind without changing anything else.
+ */
+export type SelectionKind = 'object' | 'wall' | 'opening' | 'marker';
+export interface SelectionItem {
+  kind: SelectionKind;
+  id: string;
+}
+export type Selection = SelectionItem[];
+
+export const hasItem = (sel: Selection, item: SelectionItem): boolean =>
+  sel.some((s) => s.kind === item.kind && s.id === item.id);
+
+export const idsOfKind = (sel: Selection, kind: SelectionKind): string[] =>
+  sel.filter((s) => s.kind === kind).map((s) => s.id);
+
+/** Click: replace the selection with the hit (or clear it); shift-click toggles the hit. */
+export function applyClick(
+  sel: Selection,
+  hit: SelectionItem | null,
+  additive: boolean,
+): Selection {
+  if (!hit) return additive ? sel : [];
+  if (!additive) return [hit];
+  return hasItem(sel, hit)
+    ? sel.filter((s) => s.kind !== hit.kind || s.id !== hit.id)
+    : [...sel, hit];
+}
+
+/** Box select: replace the selection with the hits, or add them when shift is held. */
+export function applyBox(sel: Selection, hits: Selection, additive: boolean): Selection {
+  if (!additive) return hits;
+  return [...sel, ...hits.filter((h) => !hasItem(sel, h))];
+}
+
+/** Corners of an object's rotated rectangle (flip does not change the outline). */
+export function objectCorners(obj: MapObject, asset: ObjectAsset | undefined): Point[] {
+  const [w, h] = objectSize(asset, obj.scale);
+  const rad = (obj.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return (
+    [
+      [-w / 2, -h / 2],
+      [w / 2, -h / 2],
+      [w / 2, h / 2],
+      [-w / 2, h / 2],
+    ] as Point[]
+  ).map(([x, y]): Point => [obj.pos[0] + x * cos - y * sin, obj.pos[1] + x * sin + y * cos]);
+}
+
+export function pointInObject(p: Point, obj: MapObject, asset: ObjectAsset | undefined): boolean {
+  const [w, h] = objectSize(asset, obj.scale);
+  const rad = (-obj.rotation * Math.PI) / 180;
+  const dx = p[0] - obj.pos[0];
+  const dy = p[1] - obj.pos[1];
+  const x = dx * Math.cos(rad) - dy * Math.sin(rad);
+  const y = dx * Math.sin(rad) + dy * Math.cos(rad);
+  return Math.abs(x) <= w / 2 && Math.abs(y) <= h / 2;
+}
+
+export interface Box {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export const boxOf = (a: Point, b: Point): Box => ({
+  minX: Math.min(a[0], b[0]),
+  minY: Math.min(a[1], b[1]),
+  maxX: Math.max(a[0], b[0]),
+  maxY: Math.max(a[1], b[1]),
+});
+
+/** Objects whose bounding box touches the box. */
+export function objectsInBox(
+  box: Box,
+  objects: MapObject[],
+  assets: (id: string) => ObjectAsset | undefined,
+): MapObject[] {
+  return objects.filter((o) => {
+    const c = objectCorners(o, assets(o.assetId));
+    const xs = c.map((p) => p[0]);
+    const ys = c.map((p) => p[1]);
+    return (
+      Math.max(...xs) >= box.minX &&
+      Math.min(...xs) <= box.maxX &&
+      Math.max(...ys) >= box.minY &&
+      Math.min(...ys) <= box.maxY
+    );
+  });
+}
+
+export interface HitData {
+  objects: MapObject[];
+  walls: Wall[];
+  openings: Opening[];
+  assets: (id: string) => ObjectAsset | undefined;
+  /** One screen pixel in cells, for tolerances. */
+  px: number;
+}
+
+/** What a click at `p` hits: topmost object first, then openings, then walls. */
+export function hitTest(p: Point, d: HitData): SelectionItem | null {
+  for (let i = d.objects.length - 1; i >= 0; i--) {
+    const o = d.objects[i];
+    if (pointInObject(p, o, d.assets(o.assetId))) return { kind: 'object', id: o.id };
+  }
+  const wallsById = new Map(d.walls.map((w) => [w.id, w]));
+  for (const o of d.openings) {
+    const w = wallsById.get(o.wallId);
+    if (!w) continue;
+    const { from, to } = openingGeometry(w, o);
+    const cx = (from[0] + to[0]) / 2;
+    const cy = (from[1] + to[1]) / 2;
+    if (Math.hypot(p[0] - cx, p[1] - cy) <= Math.max(o.width / 2, 8 * d.px))
+      return { kind: 'opening', id: o.id };
+  }
+  const hit = nearestOnWall(d.walls, p, 8 * d.px);
+  return hit ? { kind: 'wall', id: hit.wallId } : null;
+}
+
+/** Everything inside a box: objects by bounding box, walls with a vertex inside. */
+export function boxHits(box: Box, d: Omit<HitData, 'px'>): Selection {
+  const inside = (q: Point) =>
+    q[0] >= box.minX && q[0] <= box.maxX && q[1] >= box.minY && q[1] <= box.maxY;
+  return [
+    ...objectsInBox(box, d.objects, d.assets).map((o): SelectionItem => ({
+      kind: 'object',
+      id: o.id,
+    })),
+    ...d.walls
+      .filter((w) => w.points.some(inside))
+      .map((w): SelectionItem => ({ kind: 'wall', id: w.id })),
+  ];
+}
