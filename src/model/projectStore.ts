@@ -5,6 +5,8 @@ export interface ProjectStore {
   /** Create a directory (and parents). No error if it already exists. */
   mkdir(path: string): Promise<void>;
   exists(path: string): Promise<boolean>;
+  /** Delete a file. */
+  remove(path: string): Promise<void>;
 }
 
 export class MemoryProjectStore implements ProjectStore {
@@ -24,5 +26,8 @@ export class MemoryProjectStore implements ProjectStore {
   }
   async exists(path: string): Promise<boolean> {
     return this.files.has(path) || this.dirs.has(path);
+  }
+  async remove(path: string): Promise<void> {
+    this.files.delete(path);
   }
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n';
 import { MapCanvas } from '../render/MapCanvas';
+import { MapTree } from './MapTree';
+import { createMap, deleteMapInSession, loadMap, renameMapInSession } from '../model/mapActions';
 import { clearLastProject, getLastProject, setLastProject } from '../model/lastProject';
 import { ProjectSession, createProject, openProject } from '../model/projectIO';
 import { createTauriStore } from '../model/tauriStore';
@@ -17,10 +19,13 @@ export function App() {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
     setLastProject(localStorage, path);
     setOpened({ session, path });
+    setActiveId(session.project.rootMap);
     setLastPath(path);
     setMessage(null);
   }, []);
@@ -57,6 +62,33 @@ export function App() {
     }
   };
 
+  const run = async (fn: (session: ProjectSession) => Promise<void>) => {
+    if (!opened) return;
+    try {
+      await fn(opened.session);
+    } catch (e) {
+      fail(e);
+    }
+    setRev((n) => n + 1);
+  };
+
+  const onOpenMap = (id: string) =>
+    run(async (s) => {
+      await loadMap(s, id);
+      setActiveId(id);
+    });
+  const onCreateMap = (input: Parameters<typeof createMap>[1]) =>
+    run(async (s) => {
+      const ref = await createMap(s, input);
+      setActiveId(ref.id);
+    });
+  const onRenameMap = (id: string, name: string) => run((s) => renameMapInSession(s, id, name));
+  const onDeleteMap = (id: string) =>
+    run(async (s) => {
+      await deleteMapInSession(s, id);
+      if (!s.project.maps.some((m) => m.id === activeId)) setActiveId(s.project.rootMap);
+    });
+
   const onSave = useCallback(async () => {
     if (!opened) return;
     try {
@@ -78,7 +110,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [onSave]);
 
-  const mapName = opened?.session.rootMap.name;
+  const mapName = opened?.session.project.maps.find((m) => m.id === activeId)?.name;
   useEffect(() => {
     document.title = mapName
       ? t('project.titleWithMap', { map: mapName, app: t('app.title') })
@@ -113,9 +145,21 @@ export function App() {
         )}
         {message && <span role="status">{message}</span>}
       </header>
-      <main aria-label={t('app.canvasLabel')}>
-        <MapCanvas />
-      </main>
+      <div className="body">
+        {opened && activeId && (
+          <MapTree
+            project={opened.session.project}
+            activeId={activeId}
+            onOpen={(id) => void onOpenMap(id)}
+            onCreate={(i) => void onCreateMap(i)}
+            onRename={(id, n) => void onRenameMap(id, n)}
+            onDelete={(id) => void onDeleteMap(id)}
+          />
+        )}
+        <main aria-label={t('app.canvasLabel')}>
+          <MapCanvas />
+        </main>
+      </div>
     </div>
   );
 }

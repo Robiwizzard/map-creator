@@ -143,6 +143,10 @@ export async function createProject(store: ProjectStore, name: string): Promise<
   return session;
 }
 
+export async function readMapFile(store: ProjectStore, file: string): Promise<MapDoc> {
+  return (await readJson(store, file)) as unknown as MapDoc;
+}
+
 /** Load project.json and the root map. Other maps load on demand (later tickets). */
 export async function openProject(store: ProjectStore): Promise<ProjectSession> {
   const project = (await readJson(store, PROJECT_FILE)) as unknown as Project;

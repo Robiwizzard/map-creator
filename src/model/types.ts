@@ -50,7 +50,7 @@ export interface Marker {
   id: string;
   pos: [number, number];
   label?: string;
-  target?: string;
+  target?: string | null;
   note?: string;
   visibility: Visibility;
 }

@@ -15,5 +15,17 @@
   "project.error.invalidJson": "{file} is not valid JSON.",
   "project.error.unknownVersion": "{file} has a missing or unknown version.",
   "project.error.newerVersion": "{file} has version {version}, but this app supports up to version {supported}. Update Map Creator to open it.",
-  "project.error.alreadyExists": "This folder already contains a project."
+  "project.error.alreadyExists": "This folder already contains a project.",
+  "tree.label": "Map tree",
+  "tree.new": "New map",
+  "tree.rename": "Rename",
+  "tree.delete": "Delete",
+  "tree.nameLabel": "Map name",
+  "tree.kindLabel": "Map kind",
+  "tree.ok": "OK",
+  "tree.deleteConfirm": "Delete map \"{name}\"? Its child maps move up one level and markers linking to it are cleared.",
+  "tree.kind.world": "World",
+  "tree.kind.continent": "Continent",
+  "tree.kind.settlement": "Settlement",
+  "tree.kind.battlemap": "Battlemap"
 }
