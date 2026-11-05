@@ -54,6 +54,31 @@ export type FloorFill = { color: string } | { assetId: string };
 /** Painted floor cells keyed "<a>,<b>" (axial q,r for hex, column,row for square). */
 export type FloorCells = Record<string, { fill: FloorFill }>;
 
+export type WallStyle = 'solid';
+export type OpeningKind = 'door' | 'double-door' | 'window' | 'secret-door';
+
+/** A polyline wall. Points are in grid-cell units, independent of the grid type. */
+export interface Wall {
+  id: string;
+  points: [number, number][];
+  /** Closed walls also have a segment from the last point back to the first (a room). */
+  closed: boolean;
+  thickness: number;
+  style: WallStyle;
+  visibility: Visibility;
+}
+
+/** A door or window on one wall segment; `t` is 0..1 along segment `segment`. */
+export interface Opening {
+  id: string;
+  wallId: string;
+  segment: number;
+  t: number;
+  width: number;
+  kind: OpeningKind;
+  visibility: Visibility;
+}
+
 export interface Layer {
   id: string;
   name: string;
@@ -66,6 +91,10 @@ export interface Layer {
   visibility: Visibility;
   /** Floor layers only: painted cells. */
   cells?: FloorCells;
+  /** Walls layers only. */
+  walls?: Wall[];
+  /** Walls layers only: doors and windows on the walls above. */
+  openings?: Opening[];
 }
 
 export interface Level {

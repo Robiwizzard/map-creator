@@ -9,6 +9,16 @@ import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { LevelSwitcher } from './LevelSwitcher';
 import { FloorPanel, type FloorMode } from './FloorPanel';
+import { WallPanel, type WallMode } from './WallPanel';
+import {
+  addOpeningCommand,
+  addWallCommand,
+  deleteWallCommand,
+  moveVertexCommand,
+  runWallInSession,
+} from '../model/walls';
+import { snapPoint } from '../editor/snap';
+import type { OpeningKind } from '../model/types';
 import { paintFloorInSession, FLOOR_PALETTE } from '../model/floor';
 import type { BrushSize } from '../editor/floor';
 import {
@@ -67,6 +77,10 @@ export function App() {
   const [floorMode, setFloorMode] = useState<FloorMode>('off');
   const [brushSize, setBrushSize] = useState<BrushSize>(1);
   const [floorColor, setFloorColor] = useState(FLOOR_PALETTE[0].id);
+  const [wallMode, setWallMode] = useState<WallMode>('off');
+  const [wallClosed, setWallClosed] = useState(false);
+  const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
+  const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
@@ -169,10 +183,31 @@ export function App() {
   };
   const activeLayerId = activeDoc ? activeLayers[`${activeDoc.id}/${levelId}`] : undefined;
   const floorTool =
-    activeDoc?.kind === 'battlemap' && floorMode !== 'off'
+    activeDoc?.kind === 'battlemap' && floorMode !== 'off' && wallMode === 'off'
       ? { mode: floorMode, size: brushSize }
       : null;
   const floorHex = FLOOR_PALETTE.find((c) => c.id === floorColor)?.color ?? FLOOR_PALETTE[0].color;
+  const wallTool =
+    activeDoc?.kind === 'battlemap' && wallMode !== 'off'
+      ? { mode: wallMode, closed: wallClosed }
+      : null;
+  const wallOp = (build: Parameters<typeof runWallInSession>[3]) => {
+    if (!activeId) return;
+    void run(async (s) => {
+      await runWallInSession(s, activeId, { levelId, activeLayerId }, build);
+    });
+  };
+  const onWallDraw = (points: [number, number][], closed: boolean) => {
+    if (!activeId) return;
+    void run(async (s) => {
+      const cmd = await runWallInSession(s, activeId, { levelId, activeLayerId }, (d, w) =>
+        addWallCommand(s, d, { ...w, points, closed }),
+      );
+      setSelectedWall(cmd.wallId);
+    });
+  };
+  const snapFn = (p: [number, number]) =>
+    activeDoc ? snapPoint(p, activeDoc.grid, { enabled: snap, mode: 'vertex' }) : p;
   const belowLayers =
     showBelow && activeDoc && levelId ? levelBelow(activeDoc, levelId)?.layers : undefined;
   const onStroke = (cells: string[], erase: boolean) => {
@@ -185,6 +220,12 @@ export function App() {
         fill: erase ? null : { color: floorHex },
       }),
     );
+  };
+  const onWallDelete = () => {
+    const wallId = selectedWall;
+    if (!wallId || !opened) return;
+    setSelectedWall(null);
+    wallOp((d, w) => deleteWallCommand(opened.session, d, { ...w, wallId }));
   };
   const onAddLevel = () => {
     if (!activeId) return;
@@ -380,6 +421,21 @@ export function App() {
                 onColor={setFloorColor}
               />
             )}
+            {activeDoc?.kind === 'battlemap' && (
+              <WallPanel
+                mode={wallMode}
+                closed={wallClosed}
+                kind={openingKind}
+                hasSelection={!!selectedWall}
+                onMode={(m) => {
+                  setWallMode(m);
+                  if (m !== 'off') setFloorMode('off');
+                }}
+                onClosed={setWallClosed}
+                onKind={setOpeningKind}
+                onDelete={onWallDelete}
+              />
+            )}
             {activeDoc && opened && (
               <LayerPanel
                 layers={level?.layers ?? []}
@@ -424,6 +480,20 @@ export function App() {
               tool={floorTool}
               toolColor={floorHex}
               onStroke={onStroke}
+              wallTool={wallTool}
+              snap={snapFn}
+              selectedWallId={selectedWall}
+              onWallDraw={onWallDraw}
+              onVertexMove={(wallId, index, to) =>
+                wallOp((d, w) => moveVertexCommand(opened.session, d, { ...w, wallId, index, to }))
+              }
+              onWallSelect={setSelectedWall}
+              onOpening={(point) =>
+                wallOp((d, w) =>
+                  addOpeningCommand(opened.session, d, { ...w, point, kind: openingKind }),
+                )
+              }
+              onWallDelete={onWallDelete}
             />
           )}
         </main>

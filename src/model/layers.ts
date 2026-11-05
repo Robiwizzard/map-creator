@@ -80,13 +80,17 @@ export function targetLayer(
   return base;
 }
 
-/** Number of items (painted cells so far) stored in a layer; searches all levels without levelId. */
+/** Number of items (painted cells, walls, openings) stored in a layer; searches all levels without levelId. */
 export function layerItemCount(doc: MapDoc, layerId: string, levelId?: string): number {
   const levels = levelId ? doc.levels.filter((l) => l.id === levelId) : doc.levels;
   let count = 0;
   for (const level of levels) {
     const layer = level.layers.find((l) => l.id === layerId);
-    if (layer) count += Object.keys(layer.cells ?? {}).length;
+    if (layer)
+      count +=
+        Object.keys(layer.cells ?? {}).length +
+        (layer.walls?.length ?? 0) +
+        (layer.openings?.length ?? 0);
   }
   return count;
 }
