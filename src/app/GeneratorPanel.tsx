@@ -6,6 +6,7 @@ import {
   type AssetLookup,
   type ParamField,
 } from '../generators/framework';
+import type { Area } from '../generators/area';
 import type { ProjectSession } from '../model/projectIO';
 import type { Layer, MapDoc } from '../model/types';
 
@@ -15,6 +16,8 @@ interface Props {
   doc: MapDoc;
   levelId: string;
   library: AssetLookup;
+  /** The selected room or area, passed to generators as `ctx.area`. */
+  area?: Area | null;
   /** Temporary overlay layers (empty when there is no preview). */
   onPreview: (layers: Layer[]) => void;
   /** Called after Accept ran the command, so the caller can save. */
@@ -96,11 +99,12 @@ export function GeneratorPanel(p: Props) {
             doc: p.doc,
             levelId: p.levelId,
             library: p.library,
+            area: p.area ?? undefined,
           })
         : null,
     // A new run (and seed) per generator, map and level.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gen, p.session, p.doc, p.levelId],
+    [gen, p.session, p.doc, p.levelId, p.area],
   );
   const { onPreview } = p;
   useEffect(() => () => onPreview([]), [onPreview, run]);

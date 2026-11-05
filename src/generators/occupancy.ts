@@ -71,13 +71,60 @@ export function pointInPoly(pt: Point, poly: Poly): boolean {
   return inside;
 }
 
-/** Every corner of `poly` is inside `area` (corners on the boundary count as inside). */
-function insideArea(poly: Poly, area: Poly): boolean {
+/** A region polygons are checked against: a simple polygon, or an outline with holes. */
+export type Region = Poly | { polygon: Poly; holes?: Poly[] };
+
+function regionParts(region: Region): { outer: Poly; holes: Poly[] } {
+  return Array.isArray(region)
+    ? { outer: region, holes: [] }
+    : { outer: region.polygon, holes: region.holes ?? [] };
+}
+
+/** True when `pt` is inside the region (inside the outline, outside every hole). */
+export function inRegion(pt: Point, region: Region): boolean {
+  const { outer, holes } = regionParts(region);
+  return pointInPoly(pt, outer) && !holes.some((h) => pointInPoly(pt, h));
+}
+
+/** Segments properly cross (a shared end point or touching does not count). */
+function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
+  const o = (p: Point, q: Point, r: Point) =>
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(a, b, c);
+  const d2 = o(a, b, d);
+  const d3 = o(c, d, a);
+  const d4 = o(c, d, b);
+  const eps = 1e-9;
+  return (
+    ((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) &&
+    ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
+  );
+}
+
+/**
+ * `poly` lies inside the region (corners on the boundary count as inside). Correct for concave
+ * outlines and holes: besides the corners, every edge midpoint must be inside and no edge may
+ * cross the region's outline.
+ */
+export function insideArea(poly: Poly, region: Region): boolean {
+  const { outer, holes } = regionParts(region);
   const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
   const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
-  return poly.every((p) =>
-    pointInPoly([p[0] + (cx - p[0]) * 1e-6, p[1] + (cy - p[1]) * 1e-6], area),
-  );
+  const nudged = poly.map((p): Point => [p[0] + (cx - p[0]) * 1e-6, p[1] + (cy - p[1]) * 1e-6]);
+  if (!nudged.every((p) => inRegion(p, region))) return false;
+  for (let i = 0; i < poly.length; i++) {
+    const a = nudged[i];
+    const b = nudged[(i + 1) % poly.length];
+    if (!inRegion([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], region)) return false;
+    for (const ring of [outer, ...holes]) {
+      for (let j = 0; j < ring.length; j++) {
+        if (segmentsCross(a, b, ring[j], ring[(j + 1) % ring.length])) return false;
+      }
+    }
+  }
+  // With no crossings, each hole is wholly inside or outside `poly`; reject one it surrounds.
+  if (holes.some((h) => pointInPoly(h[0], nudged))) return false;
+  return true;
 }
 
 export interface Occupancy {
@@ -138,7 +185,7 @@ export function rejectOverlapping<T>(
   items: readonly T[],
   polyOf: (item: T) => Poly,
   occupancy: Occupancy,
-  opts: { area?: Poly; emptyOnly?: boolean } = {},
+  opts: { area?: Region; emptyOnly?: boolean } = {},
 ): { kept: T[]; rejected: T[] } {
   const emptyOnly = opts.emptyOnly ?? true;
   const kept: T[] = [];

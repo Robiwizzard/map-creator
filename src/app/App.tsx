@@ -21,6 +21,15 @@ import { isCommercialSafe } from '../assets/browse';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
 import { GeneratorPanel } from './GeneratorPanel';
+import { AreaPanel, type AreaPanelMode } from './AreaPanel';
+import {
+  AreaError,
+  polygonAreaFrom,
+  rectArea,
+  selectRoom,
+  wandArea,
+  type Area,
+} from '../generators/area';
 import { listGenerators } from '../generators/framework';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
@@ -82,7 +91,7 @@ import {
   placeNoteInSession,
   setNoteTextCommand,
 } from '../model/gmNotes';
-import type { SelectionAction } from '../render/MapCanvas';
+import type { AreaPick, SelectionAction } from '../render/MapCanvas';
 import type { FloorFill, MapKind, OpeningKind } from '../model/types';
 import { paintFloorInSession, fillColor, FLOOR_PALETTE } from '../model/floor';
 import type { BrushSize } from '../editor/floor';
@@ -162,6 +171,9 @@ export function App() {
   const [lightPlacing, setLightPlacing] = useState(false);
   const [previewLayers, setPreviewLayers] = useState<Layer[]>([]);
   const [markerMode, setMarkerMode] = useState<MarkerMode>('off');
+  const [areaMode, setAreaMode] = useState<AreaPanelMode>('off');
+  const [area, setArea] = useState<Area | null>(null);
+  const [areaError, setAreaError] = useState<string | null>(null);
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
   const [wallTextureId, setWallTextureId] = useState('');
@@ -382,6 +394,43 @@ export function App() {
     activeDoc?.kind === 'battlemap' && wallMode !== 'off'
       ? { mode: wallMode, closed: wallClosed }
       : null;
+  const anyOtherTool =
+    floorMode !== 'off' ||
+    wallMode !== 'off' ||
+    objectMode !== 'off' ||
+    markerMode !== 'off' ||
+    lightPlacing;
+  // Picking another tool ends the area tool (the area itself stays selected).
+  useEffect(() => {
+    if (anyOtherTool) setAreaMode('off');
+  }, [anyOtherTool]);
+  // An area belongs to one map level.
+  const areaKey = `${activeId}/${levelId}`;
+  useEffect(() => {
+    setArea(null);
+    setAreaError(null);
+    setAreaMode('off');
+  }, [areaKey]);
+  const areaTool =
+    activeDoc?.kind === 'battlemap' && areaMode !== 'off' && !anyOtherTool
+      ? { mode: areaMode }
+      : null;
+  const onAreaPick = (pick: AreaPick) => {
+    if (!activeDoc || !level) return;
+    try {
+      const g = activeDoc.grid;
+      let next: Area;
+      if (pick.mode === 'room') next = selectRoom(level, g, pick.point);
+      else if (pick.mode === 'wand') next = wandArea(level, g, pick.point);
+      else if (pick.mode === 'rect') next = rectArea(pick.from, pick.to, g);
+      else next = polygonAreaFrom(pick.points, g);
+      setArea(next);
+      setAreaError(null);
+    } catch (e) {
+      if (!(e instanceof AreaError)) throw e;
+      setAreaError(e.message);
+    }
+  };
   const wallOp = (build: Parameters<typeof runWallInSession>[3]) => {
     if (!activeId) return;
     void run(async (s) => {
@@ -963,6 +1012,29 @@ export function App() {
                 onPatch={onLightPatch}
               />
             )}
+            {!viewMode && activeDoc?.kind === 'battlemap' && (
+              <AreaPanel
+                mode={areaMode}
+                area={area}
+                gridless={activeDoc.grid.type === 'none'}
+                error={areaError}
+                onMode={(m) => {
+                  setAreaMode(m);
+                  setAreaError(null);
+                  if (m !== 'off') {
+                    setFloorMode('off');
+                    setObjectMode('off');
+                    setWallMode('off');
+                    setMarkerMode('off');
+                    setLightPlacing(false);
+                  }
+                }}
+                onClear={() => {
+                  setArea(null);
+                  setAreaError(null);
+                }}
+              />
+            )}
             {!viewMode && activeDoc && opened && levelId && listGenerators().length > 0 && (
               <GeneratorPanel
                 key={`${activeDoc.id}/${levelId}`}
@@ -971,6 +1043,7 @@ export function App() {
                 doc={activeDoc}
                 levelId={levelId}
                 library={assetLibrary?.assets ?? new Map()}
+                area={area}
                 onPreview={setPreviewLayers}
                 onAccepted={() => void run((s) => s.save())}
                 onError={fail}
@@ -1121,6 +1194,9 @@ export function App() {
               assets={assetLibrary?.assets}
               objectTool={objectTool}
               selection={validSelection}
+              areaTool={areaTool}
+              onAreaPick={onAreaPick}
+              areaHighlight={area}
               lightTool={lightTool}
               onPlaceLight={onPlaceLight}
               markers={visibleMarkers}

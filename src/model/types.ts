@@ -170,6 +170,18 @@ export interface Background {
   heightCells: number;
 }
 
+/** A local generator run accepted on an area: seed and params live here, not on the map. */
+export interface AreaRun {
+  generator: string;
+  seed: string;
+  params?: Record<string, unknown>;
+  levelId?: string;
+  area?: {
+    source: string;
+    bbox: { minX: number; minY: number; maxX: number; maxY: number };
+  };
+}
+
 export interface MapDoc {
   version: number;
   id: string;
@@ -178,6 +190,8 @@ export interface MapDoc {
   seed?: string;
   /** Set when generator output was accepted. Reference only: never re-run from it. */
   generator?: { id: string; params?: Record<string, unknown>; accepted: boolean };
+  /** Accepted local generator runs on areas (reference only: never re-run from them). */
+  areaRuns?: AreaRun[];
   parentChangedAt: string | null;
   grid: Grid;
   levels: Level[];

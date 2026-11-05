@@ -13,6 +13,7 @@ import { INK_THEME, inkTint, usesInkTheme } from './themes/ink';
 import { rasterizeSvg, rasterSizeFor } from './crispness';
 import { isSvgFile, SvgTextureCache } from './svgTextures';
 import { t } from '../i18n';
+import { isPreviewLayer } from '../generators/framework';
 import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
 import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
 import { fillColor } from '../model/floor';
@@ -62,6 +63,17 @@ export interface LightTool {
   mode: 'place';
 }
 
+export type AreaMode = 'room' | 'rect' | 'polygon' | 'wand';
+export interface AreaTool {
+  mode: AreaMode;
+}
+/** What the user picked with an area tool, in cell units (snapped for rect and polygon). */
+export type AreaPick =
+  | { mode: 'room'; point: Point }
+  | { mode: 'wand'; point: Point }
+  | { mode: 'rect'; from: Point; to: Point }
+  | { mode: 'polygon'; points: Point[] };
+
 export interface MarkerTool {
   mode: 'marker' | 'note';
 }
@@ -107,6 +119,11 @@ interface Props {
   /** Active light tool (click to place a light); omit for none. */
   lightTool?: LightTool | null;
   onPlaceLight?: (point: Point) => void;
+  /** Active area tool (select room / draw area); omit for none. */
+  areaTool?: AreaTool | null;
+  onAreaPick?: (pick: AreaPick) => void;
+  /** The selected area, drawn as a highlight (outline with holes). */
+  areaHighlight?: { polygon: Point[]; holes: Point[][] } | null;
   /** Map markers (map-level); drawn above everything but the selection. */
   markers?: Marker[];
   /** Active marker / GM note tool (click to place); omit for none. */
@@ -520,6 +537,9 @@ export function MapCanvas({
   selection,
   lightTool,
   onPlaceLight,
+  areaTool,
+  onAreaPick,
+  areaHighlight,
   markers,
   markerTool,
   onPlaceMarker,
@@ -556,6 +576,9 @@ export function MapCanvas({
     selection,
     lightTool,
     onPlaceLight,
+    areaTool,
+    onAreaPick,
+    areaHighlight,
     markers,
     markerTool,
     onPlaceMarker,
@@ -568,6 +591,7 @@ export function MapCanvas({
     dragType,
   });
   const resetWall = useRef<() => void>(() => undefined);
+  const resetAreaRef = useRef<() => void>(() => undefined);
   const dropToCell = useRef<(clientX: number, clientY: number) => Point>(() => [0, 0]);
   /** Asset image textures by "<assetId>|<file>"; null when the image failed to load. */
   const textures = useRef(new Map<string, Texture | null>());
@@ -654,6 +678,9 @@ export function MapCanvas({
       selection,
       lightTool,
       onPlaceLight,
+      areaTool,
+      onAreaPick,
+      areaHighlight,
       markers,
       markerTool,
       onPlaceMarker,
@@ -691,6 +718,9 @@ export function MapCanvas({
     selection,
     lightTool,
     onPlaceLight,
+    areaTool,
+    onAreaPick,
+    areaHighlight,
     markers,
     markerTool,
     onPlaceMarker,
@@ -704,6 +734,8 @@ export function MapCanvas({
 
   const wallMode = wallTool?.mode;
   useEffect(() => resetWall.current(), [wallMode, mapId]);
+  const areaMode = areaTool?.mode;
+  useEffect(() => resetAreaRef.current(), [areaMode, mapId]);
 
   const file = background?.file;
   useEffect(() => {
@@ -754,6 +786,7 @@ export function MapCanvas({
       belowFloor.alpha = 0.3;
       const floor = new Container();
       const preview = new Graphics();
+      const areaGfx = new Graphics();
       const walls = new Container();
       const objectsLayer = new Container();
       const lightsLayer = new Container();
@@ -770,6 +803,7 @@ export function MapCanvas({
         walls,
         markersLayer,
         selGfx,
+        areaGfx,
         preview,
       );
       let dragDelta: Point = [0, 0];
@@ -782,6 +816,17 @@ export function MapCanvas({
           latest.current.selection,
           dragDelta,
         );
+      const drawAreaHighlight = () => {
+        areaGfx.clear();
+        const h = latest.current.areaHighlight;
+        if (!h) return;
+        const flat = (poly: Point[]) => poly.flatMap((p) => [p[0], p[1]]);
+        areaGfx.poly(flat(h.polygon)).fill({ color: SELECT_COLOR, alpha: 0.2 });
+        for (const hole of h.holes) areaGfx.poly(flat(hole)).cut();
+        areaGfx
+          .poly(flat(h.polygon))
+          .stroke({ width: 2 / getVp().scale, color: SELECT_COLOR, alpha: 0.9 });
+      };
       rebuildFloor.current = () => {
         for (const c of [belowFloor, floor]) c.removeChildren().forEach((g) => g.destroy());
         const g = latest.current.grid;
@@ -798,6 +843,7 @@ export function MapCanvas({
           buildMarkers(latest.current.markers, latest.current.layers, latest.current.kind, as, tex),
         );
         redrawSelection();
+        drawAreaHighlight();
         walls.removeChildren().forEach((c) => c.destroy());
         walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId, as, tex));
       };
@@ -951,7 +997,7 @@ export function MapCanvas({
         } else if (wt.mode === 'opening') {
           latest.current.onOpening?.(raw);
         } else {
-          const { walls: ws } = collectWalls(latest.current.layers);
+          const { walls: ws } = collectWalls(realLayers());
           const v = nearestVertex(ws, raw, 10 * px);
           if (v) {
             latest.current.onWallSelect?.(v.wallId);
@@ -973,16 +1019,19 @@ export function MapCanvas({
         moved: boolean;
       } | null = null;
       let box: { from: Point; to: Point; moved: boolean } | null = null;
+      // Preview overlays are never selectable.
+      const realLayers = () => latest.current.layers?.filter((l) => !isPreviewLayer(l));
       const hitData = (): HitData => {
-        const { walls: ws, openings: ops } = collectWalls(latest.current.layers);
+        const layers = realLayers();
+        const { walls: ws, openings: ops } = collectWalls(layers);
         const lib = latest.current.assets;
         return {
-          objects: collectObjects(latest.current.layers),
+          objects: collectObjects(layers),
           walls: ws,
           openings: ops,
-          lights: collectLights(latest.current.layers),
+          lights: collectLights(layers),
           markers: latest.current.markers,
-          notes: collectNotes(latest.current.layers),
+          notes: collectNotes(layers),
           assets: (id) => lib?.get(id),
           px: 1 / getVp().scale,
         };
@@ -995,6 +1044,62 @@ export function MapCanvas({
           .rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY)
           .fill({ color: SELECT_COLOR, alpha: 0.12 })
           .stroke({ width: 1 / getVp().scale, color: SELECT_COLOR });
+      };
+      // Area tools: click (room, wand), drag (rectangle) or click points (polygon).
+      let areaRect: { from: Point; to: Point } | null = null;
+      let areaPoly: Point[] | null = null;
+      const drawAreaPreview = () => {
+        preview.clear();
+        if (areaRect) {
+          const b = boxOf(areaRect.from, areaRect.to);
+          preview
+            .rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY)
+            .fill({ color: SELECT_COLOR, alpha: 0.12 })
+            .stroke({ width: 1 / getVp().scale, color: SELECT_COLOR });
+        }
+        if (areaPoly && areaPoly.length) {
+          const pts = hover ? [...areaPoly, hover] : areaPoly;
+          preview.moveTo(pts[0][0], pts[0][1]);
+          for (const p of pts.slice(1)) preview.lineTo(p[0], p[1]);
+          preview.lineTo(pts[0][0], pts[0][1]);
+          preview.stroke({ width: 1 / getVp().scale, color: SELECT_COLOR });
+          for (const p of areaPoly) preview.circle(p[0], p[1], 0.08);
+          preview.fill(SELECT_COLOR);
+        }
+      };
+      const resetArea = () => {
+        areaRect = null;
+        areaPoly = null;
+        hover = null;
+        drawAreaPreview();
+      };
+      resetAreaRef.current = resetArea;
+      const finishArea = () => {
+        if (!areaPoly) return;
+        const points = areaPoly.filter(
+          (p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 1e-6,
+        );
+        resetArea();
+        if (points.length >= 3) latest.current.onAreaPick?.({ mode: 'polygon', points });
+      };
+      const areaDown = (e: PointerEvent): boolean => {
+        const at = latest.current.areaTool;
+        if (!at || e.button !== 0) return false;
+        const raw = pointerCell(e);
+        if (at.mode === 'room' || at.mode === 'wand') {
+          latest.current.onAreaPick?.(
+            at.mode === 'room' ? { mode: 'room', point: raw } : { mode: 'wand', point: raw },
+          );
+        } else if (at.mode === 'rect') {
+          const p = snapped(raw);
+          areaRect = { from: p, to: p };
+          canvas.setPointerCapture(e.pointerId);
+          drawAreaPreview();
+        } else {
+          (areaPoly ??= []).push(snapped(raw));
+          drawAreaPreview();
+        }
+        return true;
       };
       const lightDown = (e: PointerEvent): boolean => {
         if (!latest.current.lightTool || e.button !== 0) return false;
@@ -1032,7 +1137,10 @@ export function MapCanvas({
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
           const wt = latest.current.wallTool;
-          if (wt?.mode === 'wall' && drawing) {
+          if (latest.current.areaTool?.mode === 'polygon' && areaPoly) {
+            if (e.key === 'Enter') finishArea();
+            else if (e.key === 'Escape') resetArea();
+          } else if (wt?.mode === 'wall' && drawing) {
             if (e.key === 'Enter') finishWall();
             else if (e.key === 'Escape') resetWall.current();
           } else if (latest.current.objectTool?.mode === 'select') {
@@ -1084,7 +1192,7 @@ export function MapCanvas({
           e.preventDefault();
           return;
         }
-        if (wallDown(e) || lightDown(e) || markerDown(e) || objectDown(e)) return;
+        if (areaDown(e) || wallDown(e) || lightDown(e) || markerDown(e) || objectDown(e)) return;
         const tl = latest.current.tool;
         if (e.button === 0 && tl && latest.current.onStroke) {
           stroke = {
@@ -1121,6 +1229,12 @@ export function MapCanvas({
           box.to = pointerCell(e);
           box.moved = true;
           drawBox();
+        } else if (areaRect) {
+          areaRect.to = snapped(pointerCell(e));
+          drawAreaPreview();
+        } else if (areaPoly) {
+          hover = snapped(pointerCell(e));
+          drawAreaPreview();
         } else if (stroke) {
           stroke.points.push(pointerCell(e));
           drawPreview();
@@ -1133,6 +1247,14 @@ export function MapCanvas({
         }
       };
       const onUp = (e: PointerEvent) => {
+        if (areaRect) {
+          const done = areaRect;
+          resetArea();
+          canvas.releasePointerCapture(e.pointerId);
+          if (Math.hypot(done.to[0] - done.from[0], done.to[1] - done.from[1]) > 1e-6)
+            latest.current.onAreaPick?.({ mode: 'rect', from: done.from, to: done.to });
+          return;
+        }
         if (objDrag) {
           const done = objDrag;
           const delta = dragDelta;
@@ -1207,6 +1329,10 @@ export function MapCanvas({
       const onDblClick = (e: MouseEvent) => {
         const cur = latest.current;
         if (cur.viewMode) return;
+        if (cur.areaTool) {
+          finishArea();
+          return;
+        }
         if (cur.markerTool || cur.lightTool || cur.wallTool?.mode === 'wall') {
           finishWall();
           return;
@@ -1230,6 +1356,7 @@ export function MapCanvas({
       redraw.current = () => undefined;
       rebuildFloor.current = () => undefined;
       resetWall.current = () => undefined;
+      resetAreaRef.current = () => undefined;
       dropToCell.current = () => [0, 0];
       offEvents?.();
       void init.then(() => {

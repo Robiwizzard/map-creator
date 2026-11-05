@@ -8,6 +8,7 @@ import type {
   Layer,
   LayerType,
   Level,
+  AreaRun,
   MapDoc,
   MapObject,
   Opening,
@@ -15,7 +16,8 @@ import type {
   Visibility,
   Wall,
 } from '../model/types';
-import { buildOccupancy, type Occupancy, type Poly } from './occupancy';
+import type { Area } from './area';
+import { buildOccupancy, type Occupancy } from './occupancy';
 import { createRng, newSeed, type Rng } from './rng';
 
 /** One parameter control, rendered by the generator panel. Labels are i18n keys. */
@@ -43,8 +45,8 @@ export interface GeneratorContext<P> {
   levelId: string;
   /** What is already on the level, as geometry (grid independent). */
   occupancy: Occupancy;
-  /** Local generators: the selected area (polygon, grid-cell units). */
-  area?: Poly;
+  /** Local generators: the selected room or area (geometry in grid-cell units). */
+  area?: Area;
 }
 
 export interface GeneratorTarget {
@@ -55,6 +57,11 @@ export interface GeneratorTarget {
 
 export interface Generator<P, Out> {
   id: string;
+  /**
+   * `map` (default): seed and params are recorded on the map. `local`: the generator works on
+   * an area, so they are recorded as an entry of the map's `areaRuns` instead.
+   */
+  scope?: 'map' | 'local';
   /** i18n key of the generator's name. */
   nameKey: string;
   paramsSchema: ParamsSchema;
@@ -120,6 +127,11 @@ export interface PlainOutput {
 
 const DEFAULT_WALL_THICKNESS = 0.15;
 
+/** Ids of temporary preview layers start with this. They are never selectable. */
+export const PREVIEW_LAYER_PREFIX = 'preview-';
+export const isPreviewLayer = (l: Pick<Layer, 'id'>): boolean =>
+  l.id.startsWith(PREVIEW_LAYER_PREFIX);
+
 function uid(prefix: string, taken: Set<string>): string {
   let id: string;
   do id = `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -136,10 +148,24 @@ interface Built {
   lights: Map<string, NonNullable<Layer['lights']>>;
 }
 
+/** Layer types an explicit `layerId` may name, per kind of output (as the matching commands allow). */
+const ALLOWED_LAYERS: Partial<Record<LayerType, LayerType[]>> = {
+  objects: ['objects', 'symbols', 'custom'],
+  symbols: ['objects', 'symbols', 'custom'],
+  walls: ['walls', 'custom'],
+  floor: ['floor'],
+  lights: ['lights', 'custom'],
+};
+
 function layerFor(level: Level, explicit: string | undefined, type: LayerType): Layer {
-  const l =
-    (explicit && level.layers.find((x) => x.id === explicit)) ||
-    level.layers.find((x) => x.base && x.type === type);
+  if (explicit) {
+    const l = level.layers.find((x) => x.id === explicit);
+    if (!l) throw new Error(t('layers.error.missing'));
+    if (!(ALLOWED_LAYERS[type] ?? [type]).includes(l.type))
+      throw new Error(t('generators.error.layerType'));
+    return l;
+  }
+  const l = level.layers.find((x) => x.base && x.type === type);
   if (!l) throw new Error(t('layers.error.missing'));
   return l;
 }
@@ -302,7 +328,7 @@ export function plainDataCommand(target: GeneratorTarget, out: PlainOutput): Com
 /** Temporary layers showing a plain output, for the preview overlay. Never touches the map. */
 export function plainPreviewLayers(doc: MapDoc, out: PlainOutput): Layer[] {
   const base = (id: string, type: LayerType): Layer => ({
-    id: `preview-${id}`,
+    id: `${PREVIEW_LAYER_PREFIX}${id}`,
     name: id,
     type,
     base: false,
@@ -360,7 +386,7 @@ export function plainPreviewLayers(doc: MapDoc, out: PlainOutput): Layer[] {
         flip: o.flip ?? { x: false, y: false },
         ...(o.variant ? { variant: o.variant } : {}),
         visibility: o.visibility ?? 'player',
-        layerId: 'preview-objects',
+        layerId: `${PREVIEW_LAYER_PREFIX}objects`,
       })),
     });
   if (out.lights?.length)
@@ -405,12 +431,32 @@ function metadataCommand(
   };
 }
 
+/** Records an accepted local run (seed, params, area) on the map's `areaRuns`. */
+function areaRunCommand(session: ProjectSession, doc: MapDoc, run: AreaRun): Command {
+  let prev: AreaRun[] | undefined;
+  let had = false;
+  return {
+    label: t('generators.history.accept'),
+    do: () => {
+      had = doc.areaRuns !== undefined;
+      prev = doc.areaRuns;
+      doc.areaRuns = [...(doc.areaRuns ?? []), run];
+      session.markDirty(doc.id);
+    },
+    undo: () => {
+      if (had) doc.areaRuns = prev;
+      else delete doc.areaRuns;
+      session.markDirty(doc.id);
+    },
+  };
+}
+
 export interface GeneratorRunDeps {
   session: ProjectSession;
   doc: MapDoc;
   levelId: string;
   library: AssetLookup;
-  area?: Poly;
+  area?: Area;
 }
 
 /**
@@ -479,11 +525,21 @@ export class GeneratorRun<P, Out> {
     const main = this.gen.toCommand(out, this.deps);
     const cmd = composeCommands(main.label, [
       main,
-      metadataCommand(session, doc, this.seed, {
-        id: this.gen.id,
-        params: { ...(this.params as Record<string, unknown>) },
-        accepted: true,
-      }),
+      this.gen.scope === 'local'
+        ? areaRunCommand(session, doc, {
+            generator: this.gen.id,
+            seed: this.seed,
+            params: { ...(this.params as Record<string, unknown>) },
+            ...(this.deps.area
+              ? { area: { source: this.deps.area.source, bbox: this.deps.area.bbox } }
+              : {}),
+            levelId: this.deps.levelId,
+          })
+        : metadataCommand(session, doc, this.seed, {
+            id: this.gen.id,
+            params: { ...(this.params as Record<string, unknown>) },
+            accepted: true,
+          }),
     ]);
     session.historyFor(doc.id).execute(cmd);
     this.output = null;
