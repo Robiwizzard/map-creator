@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { History } from './commands';
 import type { ProjectStore } from './projectStore';
+import { baseLayers, ensureLayers } from './layers';
 import { PROJECT_VERSION, type Grid, type MapDoc, type MapRef, type Project } from './types';
 
 export const PROJECT_FILE = 'project.json';
@@ -75,7 +76,7 @@ export function newMapDoc(ref: Pick<MapRef, 'id' | 'kind' | 'name'>, grid: Grid)
     name: ref.name,
     parentChangedAt: null,
     grid: { ...grid },
-    levels: [{ id: 'ground', name: 'Ground', layers: [] }],
+    levels: [{ id: 'ground', name: 'Ground', layers: baseLayers(ref.kind) }],
     markers: [],
   };
 }
@@ -180,7 +181,7 @@ export async function createProject(store: ProjectStore, name: string): Promise<
 }
 
 export async function readMapFile(store: ProjectStore, file: string): Promise<MapDoc> {
-  return (await readJson(store, file)) as unknown as MapDoc;
+  return ensureLayers((await readJson(store, file)) as unknown as MapDoc);
 }
 
 /** Load project.json and the root map. Other maps load on demand (later tickets). */
@@ -190,6 +191,6 @@ export async function openProject(store: ProjectStore): Promise<ProjectSession> 
   if (!ref) {
     throw new ProjectError(t('project.error.missingFile', { file: String(project.rootMap) }));
   }
-  const doc = (await readJson(store, ref.file)) as unknown as MapDoc;
+  const doc = ensureLayers((await readJson(store, ref.file)) as unknown as MapDoc);
   return new ProjectSession(store, project, new Map([[doc.id, doc]]));
 }

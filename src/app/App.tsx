@@ -6,6 +6,17 @@ import { MapCanvas } from '../render/MapCanvas';
 import { MapTree } from './MapTree';
 import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
+import { LayerPanel } from './LayerPanel';
+import {
+  addLayerInSession,
+  deleteLayerCommand,
+  layerItemCount,
+  moveLayerCommand,
+  renameLayerCommand,
+  runLayerCommand,
+  setLayerVisibilityCommand,
+  setLayerVisibleCommand,
+} from '../model/layers';
 import { importBackgroundInSession, scaleBackgroundInSession } from '../model/background';
 import {
   createMap,
@@ -20,7 +31,7 @@ import { Autosaver } from '../model/autosave';
 import { takeSnapshot } from '../model/snapshot';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { clearLastProject, getLastProject, setLastProject } from '../model/lastProject';
-import type { Grid } from '../model/types';
+import type { Grid, Visibility } from '../model/types';
 import { ProjectSession, createProject, openProject } from '../model/projectIO';
 import { createTauriStore } from '../model/tauriStore';
 
@@ -38,6 +49,7 @@ export function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [snap, setSnap] = useState(false);
+  const [activeLayers, setActiveLayers] = useState<Record<string, string>>({});
   const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
@@ -128,6 +140,30 @@ export function App() {
     if (activeId) void run((s) => scaleBackgroundInSession(s, activeId, w));
   };
 
+  const activeDoc = activeId ? opened?.session.maps.get(activeId) : undefined;
+  const layerOp = (build: Parameters<typeof runLayerCommand>[2]) => {
+    if (activeId) void run((s) => runLayerCommand(s, activeId, build));
+  };
+  const onAddLayer = () => {
+    if (!activeId) return;
+    void run(async (s) => {
+      const doc = await loadMap(s, activeId);
+      const layers = doc.levels[0]?.layers ?? [];
+      const n = layers.filter((l) => !l.base).length + 1;
+      const id = await addLayerInSession(s, activeId, t('layers.custom', { n }), {
+        index: Math.max(0, layers.length - 1),
+      });
+      setActiveLayers((m) => ({ ...m, [activeId]: id }));
+    });
+  };
+  const onDeleteLayer = (id: string) => {
+    if (!activeDoc || !opened) return;
+    const count = layerItemCount(activeDoc, id);
+    const name = activeDoc.levels[0].layers.find((l) => l.id === id)?.name ?? id;
+    if (count > 0 && !window.confirm(t('layers.confirmDelete', { name, count }))) return;
+    layerOp((d) => deleteLayerCommand(opened.session, d, id));
+  };
+
   useEffect(() => {
     if (!opened) return;
     const { autosaver } = opened;
@@ -196,7 +232,6 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [onSave, opened, activeId]);
 
-  const activeDoc = activeId ? opened?.session.maps.get(activeId) : undefined;
   const mapName = opened?.session.project.maps.find((m) => m.id === activeId)?.name;
   useEffect(() => {
     document.title = mapName
@@ -255,6 +290,23 @@ export function App() {
               onDelete={(id) => void onDeleteMap(id)}
             />
             {activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
+            {activeDoc && opened && (
+              <LayerPanel
+                layers={activeDoc.levels[0]?.layers ?? []}
+                activeId={activeLayers[activeDoc.id]}
+                onActive={(id) => setActiveLayers((m) => ({ ...m, [activeDoc.id]: id }))}
+                onAdd={onAddLayer}
+                onRename={(id, n) => layerOp((d) => renameLayerCommand(opened.session, d, id, n))}
+                onDelete={onDeleteLayer}
+                onMove={(id, i) => layerOp((d) => moveLayerCommand(opened.session, d, id, i))}
+                onVisible={(id, v) =>
+                  layerOp((d) => setLayerVisibleCommand(opened.session, d, id, v))
+                }
+                onVisibility={(id, v: Visibility) =>
+                  layerOp((d) => setLayerVisibilityCommand(opened.session, d, id, v))
+                }
+              />
+            )}
             {activeDoc && (
               <BackgroundSettings
                 background={activeDoc.background}

@@ -36,9 +36,27 @@ export interface Project {
   vault?: VaultConfig;
 }
 
+export type LayerType =
+  | 'floor'
+  | 'walls'
+  | 'objects'
+  | 'lights'
+  | 'markers'
+  | 'gm-notes'
+  | 'background'
+  | 'symbols'
+  | 'labels'
+  | 'custom';
+
 export interface Layer {
   id: string;
   name: string;
+  type: LayerType;
+  /** Base layers are fixed per scale: they cannot be renamed, deleted or moved. */
+  base: boolean;
+  /** Editor eye toggle. */
+  visible: boolean;
+  /** Who sees the layer's content in View mode and exports. */
   visibility: Visibility;
 }
 
