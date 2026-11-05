@@ -63,16 +63,19 @@ export interface LightTool {
   mode: 'place';
 }
 
-export type AreaMode = 'room' | 'rect' | 'polygon' | 'wand';
+export type AreaMode = 'room' | 'rect' | 'polygon' | 'wand' | 'stroke';
 export interface AreaTool {
   mode: AreaMode;
+  /** Brush size for the freehand stroke mode. */
+  size?: BrushSize;
 }
 /** What the user picked with an area tool, in cell units (snapped for rect and polygon). */
 export type AreaPick =
   | { mode: 'room'; point: Point }
   | { mode: 'wand'; point: Point }
   | { mode: 'rect'; from: Point; to: Point }
-  | { mode: 'polygon'; points: Point[] };
+  | { mode: 'polygon'; points: Point[] }
+  | { mode: 'stroke'; points: Point[]; size: BrushSize };
 
 export interface MarkerTool {
   mode: 'marker' | 'note';
@@ -1048,8 +1051,14 @@ export function MapCanvas({
       // Area tools: click (room, wand), drag (rectangle) or click points (polygon).
       let areaRect: { from: Point; to: Point } | null = null;
       let areaPoly: Point[] | null = null;
+      let areaStroke: Point[] | null = null;
       const drawAreaPreview = () => {
         preview.clear();
+        if (areaStroke && areaStroke.length) {
+          preview.moveTo(areaStroke[0][0], areaStroke[0][1]);
+          for (const p of areaStroke.slice(1)) preview.lineTo(p[0], p[1]);
+          preview.stroke({ width: 2 / getVp().scale, color: SELECT_COLOR });
+        }
         if (areaRect) {
           const b = boxOf(areaRect.from, areaRect.to);
           preview
@@ -1070,6 +1079,7 @@ export function MapCanvas({
       const resetArea = () => {
         areaRect = null;
         areaPoly = null;
+        areaStroke = null;
         hover = null;
         drawAreaPreview();
       };
@@ -1090,6 +1100,10 @@ export function MapCanvas({
           latest.current.onAreaPick?.(
             at.mode === 'room' ? { mode: 'room', point: raw } : { mode: 'wand', point: raw },
           );
+        } else if (at.mode === 'stroke') {
+          areaStroke = [raw];
+          canvas.setPointerCapture(e.pointerId);
+          drawAreaPreview();
         } else if (at.mode === 'rect') {
           const p = snapped(raw);
           areaRect = { from: p, to: p };
@@ -1229,6 +1243,9 @@ export function MapCanvas({
           box.to = pointerCell(e);
           box.moved = true;
           drawBox();
+        } else if (areaStroke) {
+          areaStroke.push(pointerCell(e));
+          drawAreaPreview();
         } else if (areaRect) {
           areaRect.to = snapped(pointerCell(e));
           drawAreaPreview();
@@ -1247,6 +1264,17 @@ export function MapCanvas({
         }
       };
       const onUp = (e: PointerEvent) => {
+        if (areaStroke) {
+          const points = areaStroke;
+          resetArea();
+          canvas.releasePointerCapture(e.pointerId);
+          latest.current.onAreaPick?.({
+            mode: 'stroke',
+            points,
+            size: latest.current.areaTool?.size ?? 1,
+          });
+          return;
+        }
         if (areaRect) {
           const done = areaRect;
           resetArea();

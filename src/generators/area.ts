@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import { cellCenter, cellCorners, isHex, pointToCell, HEX_NEIGHBOURS } from '../editor/grid';
 import type { Bounds, Cell, Point } from '../editor/grid';
-import { cellKey, parseCellKey } from '../editor/floor';
+import { cellKey, parseCellKey, strokeCells, type BrushSize } from '../editor/floor';
 import { openingGeometry, segmentCount, segmentEnds } from '../model/walls';
 import type { Grid, Level, Opening, OpeningKind, Wall } from '../model/types';
 import { inRegion, pointInPoly, type Poly } from './occupancy';
@@ -37,7 +37,7 @@ export interface AreaOpening {
   inward: Point;
 }
 
-export type AreaSource = 'room' | 'rect' | 'polygon' | 'wand';
+export type AreaSource = 'room' | 'rect' | 'polygon' | 'wand' | 'stroke';
 
 export interface Area {
   source: AreaSource;
@@ -540,5 +540,21 @@ export function wandArea(level: Level, grid: Grid, point: Point): Area {
   const { outer, holes } = outlineOf(region, grid);
   const area = drawnArea('wand', outer, holes, grid);
   // The cell set is exactly the painted run, whatever the centre test says at the edges.
+  return { ...area, cells: [...region] };
+}
+
+/**
+ * A freehand brush stroke. On grid maps the brush cells (as in floor painting) are the area; on
+ * gridless maps there are no cells to stamp, so the stroke is read as a lasso outline instead.
+ */
+export function strokeArea(points: Point[], size: BrushSize, grid: Grid): Area {
+  if (grid.type === 'none') {
+    const a = polygonAreaFrom(points, grid);
+    return { ...a, source: 'stroke' };
+  }
+  const region = strokeCells(points, size, grid);
+  if (region.size === 0) throw new AreaError('degenerate', t('areas.error.tooSmall'));
+  const { outer, holes } = outlineOf(region, grid);
+  const area = drawnArea('stroke', outer, holes, grid);
   return { ...area, cells: [...region] };
 }

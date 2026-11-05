@@ -14,7 +14,7 @@ interface Props {
   onClear: () => void;
 }
 
-const MODES: AreaPanelMode[] = ['off', 'room', 'rect', 'polygon', 'wand'];
+const MODES: AreaPanelMode[] = ['off', 'room', 'rect', 'polygon', 'wand', 'stroke'];
 
 /** Select a room (from closed walls) or draw an area for local generators. */
 export function AreaPanel(p: Props) {

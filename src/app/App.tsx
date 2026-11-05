@@ -25,6 +25,7 @@ import { AreaPanel, type AreaPanelMode } from './AreaPanel';
 import {
   AreaError,
   polygonAreaFrom,
+  strokeArea,
   rectArea,
   selectRoom,
   wandArea,
@@ -32,6 +33,7 @@ import {
 } from '../generators/area';
 import { listGenerators } from '../generators/framework';
 import '../generators/battlemap/furnishRoom';
+import '../generators/battlemap/outdoorScatter';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { LicensesPanel } from './LicensesPanel';
@@ -420,7 +422,7 @@ export function App() {
   }, [areaKey]);
   const areaTool =
     activeDoc?.kind === 'battlemap' && areaMode !== 'off' && !anyOtherTool
-      ? { mode: areaMode }
+      ? { mode: areaMode, size: brushSize }
       : null;
   const onAreaPick = (pick: AreaPick) => {
     if (!activeDoc || !level) return;
@@ -430,6 +432,7 @@ export function App() {
       if (pick.mode === 'room') next = selectRoom(level, g, pick.point);
       else if (pick.mode === 'wand') next = wandArea(level, g, pick.point);
       else if (pick.mode === 'rect') next = rectArea(pick.from, pick.to, g);
+      else if (pick.mode === 'stroke') next = strokeArea(pick.points, pick.size, g);
       else next = polygonAreaFrom(pick.points, g);
       setArea(next);
       setAreaError(null);
