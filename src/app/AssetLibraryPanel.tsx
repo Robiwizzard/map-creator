@@ -1,0 +1,93 @@
+import { useEffect, useMemo, useState } from 'react';
+import { t } from '../i18n';
+import { ASSET_CATEGORIES, type ManifestWarning } from '../assets/manifest';
+import { searchAssets, type AssetLibrary, type LibraryAsset } from '../assets/library';
+import type { ProjectStore } from '../model/projectStore';
+
+const NO_ALT = '';
+const SEARCH = 'search';
+
+interface Props {
+  library: AssetLibrary | null;
+  store?: ProjectStore;
+}
+
+export function warningText(w: ManifestWarning): string {
+  const params = { manifest: w.manifest, id: w.id ?? '', field: w.field ?? '' };
+  if (w.code === 'invalid')
+    return t(w.id ? 'assets.warn.invalidField' : 'assets.warn.invalid', params);
+  return t(`assets.warn.${w.code}`, params);
+}
+
+function Thumb({ asset, store }: { asset: LibraryAsset; store?: ProjectStore }) {
+  const [url, setUrl] = useState<string | undefined>(asset.url);
+  useEffect(() => {
+    if (asset.url || !store) return;
+    let revoked: string | undefined;
+    let cancelled = false;
+    store
+      .readBinary(`${asset.dir}/${asset.file}`)
+      .then((data) => {
+        if (cancelled) return;
+        revoked = URL.createObjectURL(new Blob([data as BlobPart]));
+        setUrl(revoked);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (revoked) URL.revokeObjectURL(revoked);
+    };
+  }, [asset, store]);
+  return url ? (
+    <img src={url} alt={NO_ALT} width={48} height={48} />
+  ) : (
+    <span className="asset-thumb-empty" />
+  );
+}
+
+/** Simple asset library panel: grouped by category, text search on id and tags. */
+export function AssetLibraryPanel({ library, store }: Props) {
+  const [query, setQuery] = useState('');
+  const all = useMemo(() => (library ? [...library.assets.values()] : []), [library]);
+  const shown = useMemo(() => searchAssets(all, query), [all, query]);
+  return (
+    <fieldset className="grid-settings asset-panel">
+      <legend>{t('assets.title')}</legend>
+      <input
+        type={SEARCH}
+        value={query}
+        placeholder={t('assets.search')}
+        aria-label={t('assets.search')}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {library && library.warnings.length > 0 && (
+        <details className="asset-warnings" open>
+          <summary>{t('assets.warnings', { count: library.warnings.length })}</summary>
+          <ul>
+            {library.warnings.map((w, i) => (
+              <li key={i}>{warningText(w)}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {shown.length === 0 && <small>{t('assets.empty')}</small>}
+      {ASSET_CATEGORIES.map((cat) => {
+        const items = shown.filter((a) => a.category === cat);
+        if (items.length === 0) return null;
+        return (
+          <section key={cat}>
+            <h4>{t(`assets.category.${cat}`)}</h4>
+            <ul className="asset-grid">
+              {items.map((a) => (
+                <li key={a.id} title={`${a.id}\n${a.license} - ${a.author}`}>
+                  <Thumb asset={a} store={a.origin === 'project' ? store : undefined} />
+                  <small>{a.id.split('/').pop()}</small>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </fieldset>
+  );
+}

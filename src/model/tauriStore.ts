@@ -22,5 +22,10 @@ export function createTauriStore(root: string): ProjectStore {
     exists: (p) => exists(abs(p)),
     remove: (p) => remove(abs(p)),
     list: async (p) => (await readDir(abs(p))).filter((e) => e.isFile).map((e) => e.name),
+    listDirs: async (p) => {
+      const dir = abs(p);
+      if (!(await exists(dir))) return [];
+      return (await readDir(dir)).filter((e) => e.isDirectory).map((e) => e.name);
+    },
   };
 }

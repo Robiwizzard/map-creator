@@ -142,5 +142,20 @@
   "grid.snap": "Snap to grid (G)",
   "grid.scale": "1 cell = {size} {unit}",
   "grid.scaleNone": "No grid",
-  "grid.zoom": "Zoom {percent}%"
+  "grid.zoom": "Zoom {percent}%",
+  "assets.title": "Asset library",
+  "assets.search": "Search id or tag",
+  "assets.empty": "No assets found.",
+  "assets.warnings": "Asset warnings ({count})",
+  "assets.warn.invalid": "{manifest}: unreadable manifest or entry.",
+  "assets.warn.invalidField": "{manifest}: entry {id} has an invalid or missing {field}.",
+  "assets.warn.missingLicense": "{manifest}: entry {id} rejected, license is missing.",
+  "assets.warn.missingAuthor": "{manifest}: entry {id} rejected, author is missing.",
+  "assets.warn.duplicateId": "{manifest}: duplicate id {id} ignored, the first one is used.",
+  "assets.category.floor": "Floor",
+  "assets.category.wall": "Wall",
+  "assets.category.object": "Objects",
+  "assets.category.nature": "Nature",
+  "assets.category.symbol": "Symbols",
+  "assets.category.decoration": "Decoration"
 }

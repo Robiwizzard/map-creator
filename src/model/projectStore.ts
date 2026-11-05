@@ -11,6 +11,8 @@ export interface ProjectStore {
   remove(path: string): Promise<void>;
   /** Names of the files directly inside a directory. */
   list(path: string): Promise<string[]>;
+  /** Names of the sub-directories directly inside a directory (empty when it does not exist). */
+  listDirs(path: string): Promise<string[]>;
 }
 
 export class MemoryProjectStore implements ProjectStore {
@@ -49,5 +51,18 @@ export class MemoryProjectStore implements ProjectStore {
     return [...this.files.keys()]
       .filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
       .map((k) => k.slice(prefix.length));
+  }
+  async listDirs(path: string): Promise<string[]> {
+    const prefix = `${path}/`;
+    const names = new Set<string>();
+    const paths = [...this.files.keys(), ...this.binaries.keys(), ...this.dirs];
+    for (const k of paths) {
+      if (!k.startsWith(prefix)) continue;
+      const rest = k.slice(prefix.length);
+      const i = rest.indexOf('/');
+      if (i > 0) names.add(rest.slice(0, i));
+      else if (this.dirs.has(k) && rest) names.add(rest);
+    }
+    return [...names];
   }
 }

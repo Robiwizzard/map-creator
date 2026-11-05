@@ -7,6 +7,8 @@ import { MapTree } from './MapTree';
 import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
+import { AssetLibraryPanel } from './AssetLibraryPanel';
+import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
 import { FloorPanel, type FloorMode } from './FloorPanel';
 import { WallPanel, type WallMode } from './WallPanel';
@@ -65,6 +67,17 @@ interface Opened {
 
 export function App() {
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [assetLibrary, setAssetLibrary] = useState<AssetLibrary | null>(null);
+  const assetStore = opened?.session.store;
+  useEffect(() => {
+    let cancelled = false;
+    loadAssetLibrary(assetStore)
+      .then((lib) => !cancelled && setAssetLibrary(lib))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [assetStore]);
   const [lastPath, setLastPath] = useState<string | null>(() => getLastProject(localStorage));
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -459,6 +472,7 @@ export function App() {
                 }
               />
             )}
+            <AssetLibraryPanel library={assetLibrary} store={opened?.session.store} />
             {activeDoc && (
               <BackgroundSettings
                 background={activeDoc.background}

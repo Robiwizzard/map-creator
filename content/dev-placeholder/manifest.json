@@ -1,0 +1,102 @@
+{
+  "assets": [
+    {
+      "id": "dev/placeholder/table-round-01",
+      "file": "table-round-01.png",
+      "category": "object",
+      "tags": ["table", "wood", "round"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 70,
+      "variants": ["table-round-02.png"],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    },
+    {
+      "id": "dev/placeholder/crate-01",
+      "file": "crate-01.png",
+      "category": "object",
+      "tags": ["crate", "storage"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 70,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    },
+    {
+      "id": "dev/placeholder/tree-01",
+      "file": "tree-01.png",
+      "category": "nature",
+      "tags": ["tree", "forest"],
+      "biomes": ["temperate"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 70,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    },
+    {
+      "id": "dev/placeholder/floor-stone-01",
+      "file": "floor-stone-01.png",
+      "category": "floor",
+      "tags": ["stone", "floor"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 70,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    },
+    {
+      "id": "dev/placeholder/wall-block-01",
+      "file": "wall-block-01.png",
+      "category": "wall",
+      "tags": ["wall", "stone"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 70,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    },
+    {
+      "id": "dev/placeholder/symbol-mountain-01",
+      "file": "symbol-mountain-01.png",
+      "category": "symbol",
+      "tags": ["mountain", "hill"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 70,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    },
+    {
+      "id": "dev/placeholder/decoration-rug-01",
+      "file": "decoration-rug-01.png",
+      "category": "decoration",
+      "tags": ["rug", "carpet"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [2, 1],
+      "pxPerCell": 70,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made dev placeholder"
+    }
+  ]
+}

@@ -160,3 +160,36 @@ body,
   gap: 4px;
   align-items: center;
 }
+
+.asset-panel input[type='search'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.asset-panel h4 {
+  margin: 6px 0 2px;
+}
+.asset-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.asset-grid li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 56px;
+}
+.asset-grid img,
+.asset-thumb-empty {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  background: #e8dfcc;
+  border: 1px solid #2b2620;
+}
+.asset-warnings {
+  color: #8a1f1f;
+}
