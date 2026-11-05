@@ -1,0 +1,25 @@
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: system-ui, sans-serif;
+}
+.shell header {
+  padding: 6px 12px;
+  background: #2b2620;
+  color: #f1e7d0;
+}
+.shell main {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.shell main canvas {
+  display: block;
+}
