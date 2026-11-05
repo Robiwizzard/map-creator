@@ -23,6 +23,11 @@ export interface AssetEntry {
   license: string;
   author: string;
   source: string;
+  /** Required for license "written-permission": file name in docs/licenses/permissions/. */
+  permissionRef?: string;
+  /** Whether commercial use is permitted (written-permission entries). */
+  commercialUse?: boolean;
+  notes?: string;
 }
 
 export type ManifestWarningCode = 'invalid' | 'missingLicense' | 'missingAuthor' | 'duplicateId';
@@ -90,6 +95,9 @@ export function validateEntry(
       license,
       author,
       source: typeof raw.source === 'string' ? raw.source : '',
+      ...(str(raw.permissionRef) ? { permissionRef: str(raw.permissionRef) } : {}),
+      ...(typeof raw.commercialUse === 'boolean' ? { commercialUse: raw.commercialUse } : {}),
+      ...(str(raw.notes) ? { notes: str(raw.notes) } : {}),
     },
   };
 }

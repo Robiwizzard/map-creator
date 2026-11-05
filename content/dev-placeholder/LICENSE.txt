@@ -1,0 +1,5 @@
+Dev placeholder art
+
+These images were made by the Map Creator project for development and tests.
+They are dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/

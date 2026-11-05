@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "validate-assets": "node scripts/validate-assets.mjs",
+    "test": "node scripts/validate-assets.mjs && vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
