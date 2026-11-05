@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "id": "settlement",
+  "kind": "settlement",
+  "name": "Settlement",
+  "background": {
+    "file": "assets/backgrounds/settlement.png",
+    "heightCells": 75,
+    "widthCells": 100
+  },
+  "grid": {
+    "size": 5,
+    "type": "square",
+    "unit": "ft"
+  },
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Ground",
+      "layers": [
+        {
+          "id": "background",
+          "name": "Background",
+          "base": true,
+          "type": "background",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "symbols",
+          "name": "Symbols",
+          "base": true,
+          "type": "symbols",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "labels",
+          "name": "Labels",
+          "base": true,
+          "type": "labels",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "markers",
+          "name": "Markers",
+          "base": true,
+          "type": "markers",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "gm-notes",
+          "name": "GM notes",
+          "base": true,
+          "type": "gm-notes",
+          "visibility": "gm",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "id": "marker-8trtnxb",
+      "icon": "pin",
+      "label": "The Tavern",
+      "note": null,
+      "pos": [0, 0],
+      "target": "tavern",
+      "visibility": "player"
+    }
+  ],
+  "parentChangedAt": null
+}

@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "id": "world",
+  "kind": "world",
+  "name": "World",
+  "background": {
+    "file": "assets/backgrounds/world.png",
+    "heightCells": 75,
+    "widthCells": 100
+  },
+  "grid": {
+    "size": 5,
+    "type": "square",
+    "unit": "ft"
+  },
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Ground",
+      "layers": [
+        {
+          "id": "background",
+          "name": "Background",
+          "base": true,
+          "type": "background",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "symbols",
+          "name": "Symbols",
+          "base": true,
+          "type": "symbols",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "labels",
+          "name": "Labels",
+          "base": true,
+          "type": "labels",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "markers",
+          "name": "Markers",
+          "base": true,
+          "type": "markers",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "gm-notes",
+          "name": "GM notes",
+          "base": true,
+          "type": "gm-notes",
+          "visibility": "gm",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "id": "marker-6roitz5",
+      "icon": "pin",
+      "label": "Hollowbrook",
+      "note": null,
+      "pos": [-10, 5],
+      "target": "settlement",
+      "visibility": "player"
+    },
+    {
+      "id": "marker-uue6x1a",
+      "icon": "pin",
+      "label": "Smugglers Cellar Hatch (world)",
+      "note": null,
+      "pos": [20, -15],
+      "target": null,
+      "visibility": "gm"
+    }
+  ],
+  "parentChangedAt": null
+}

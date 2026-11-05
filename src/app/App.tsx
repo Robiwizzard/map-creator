@@ -1015,6 +1015,9 @@ export function App() {
               onOpen={(id) => void onOpenMap(id)}
               onBack={() => parentId && void onOpenMap(parentId)}
               onPlayerView={setPlayerView}
+              levels={activeDoc?.kind === 'battlemap' ? activeDoc.levels : undefined}
+              activeLevelId={levelId}
+              onLevel={(id) => activeDoc && setActiveLevels((m) => ({ ...m, [activeDoc.id]: id }))}
             />
           )}
           {activeDoc && opened && (

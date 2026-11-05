@@ -1,0 +1,46 @@
+{
+  "assets": [
+    {
+      "id": "sample/table",
+      "file": "table.png",
+      "category": "object",
+      "tags": ["table"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 64,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made sample placeholder"
+    },
+    {
+      "id": "sample/barrel",
+      "file": "barrel.png",
+      "category": "object",
+      "tags": ["barrel", "storage"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 64,
+      "variants": [],
+      "license": "CC0-1.0",
+      "author": "Map Creator project",
+      "source": "self-made sample placeholder"
+    },
+    {
+      "id": "sample/gm-chest",
+      "file": "gm-chest.png",
+      "category": "object",
+      "tags": ["chest", "treasure"],
+      "biomes": ["any"],
+      "cultures": ["generic"],
+      "footprint": [1, 1],
+      "pxPerCell": 64,
+      "variants": [],
+      "license": "CC-BY-4.0",
+      "author": "Secret Chest Artist",
+      "source": "https://example.invalid/secret-chest"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "World",
+  "grid": {
+    "size": 5,
+    "type": "square",
+    "unit": "ft"
+  },
+  "maps": [
+    {
+      "id": "world",
+      "kind": "world",
+      "name": "World",
+      "file": "maps/world.json"
+    },
+    {
+      "id": "settlement",
+      "kind": "settlement",
+      "name": "Settlement",
+      "file": "maps/settlement-settlement.json",
+      "parent": "world"
+    },
+    {
+      "id": "tavern",
+      "kind": "battlemap",
+      "name": "Tavern",
+      "file": "maps/battlemap-tavern.json",
+      "parent": "settlement"
+    }
+  ],
+  "rootMap": "world"
+}

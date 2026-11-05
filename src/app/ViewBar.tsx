@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import type { MapRef } from '../model/types';
+import type { Level, MapRef } from '../model/types';
 
 interface Props {
   crumbs: MapRef[];
@@ -7,10 +7,23 @@ interface Props {
   onOpen(id: string): void;
   onBack(): void;
   onPlayerView(on: boolean): void;
+  /** Levels of the open battlemap, bottom to top. The picker shows when there are two or more. */
+  levels?: Level[];
+  activeLevelId?: string;
+  onLevel?(id: string): void;
 }
 
-/** View-mode bar: breadcrumbs from the root map, back-to-parent, GM/Player toggle. */
-export function ViewBar({ crumbs, playerView, onOpen, onBack, onPlayerView }: Props) {
+/** View-mode bar: breadcrumbs, back-to-parent, read-only level picker, GM/Player toggle. */
+export function ViewBar({
+  crumbs,
+  playerView,
+  onOpen,
+  onBack,
+  onPlayerView,
+  levels,
+  activeLevelId,
+  onLevel,
+}: Props) {
   const current = crumbs[crumbs.length - 1];
   return (
     <div className="view-bar">
@@ -32,6 +45,18 @@ export function ViewBar({ crumbs, playerView, onOpen, onBack, onPlayerView }: Pr
           ))}
         </ol>
       </nav>
+      {levels && levels.length > 1 && onLevel && (
+        <label className="view-level">
+          {t('view.level')}
+          <select value={activeLevelId} onChange={(e) => onLevel(e.target.value)}>
+            {[...levels].reverse().map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <button onClick={() => onPlayerView(!playerView)} aria-pressed={playerView}>
         {playerView ? t('view.playerView') : t('view.gmView')}
       </button>

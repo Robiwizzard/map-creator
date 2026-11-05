@@ -1,0 +1,729 @@
+{
+  "version": 1,
+  "id": "tavern",
+  "kind": "battlemap",
+  "name": "Tavern",
+  "grid": {
+    "size": 5,
+    "type": "square",
+    "unit": "ft"
+  },
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Ground",
+      "layers": [
+        {
+          "id": "floor",
+          "name": "Floor",
+          "base": true,
+          "cells": {
+            "0,0": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,1": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,2": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,3": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,4": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,5": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,6": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "0,7": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,0": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,1": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,2": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,3": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,4": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,5": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,6": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "1,7": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,0": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,1": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,2": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,3": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,4": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,5": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,6": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "2,7": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,0": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,1": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,2": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,3": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,4": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,5": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,6": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "3,7": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,0": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,1": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,2": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,3": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,4": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,5": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,6": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "4,7": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,0": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,1": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,2": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,3": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,4": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,5": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,6": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            },
+            "5,7": {
+              "fill": {
+                "color": "#8b6b45"
+              }
+            }
+          },
+          "type": "floor",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "walls",
+          "name": "Walls",
+          "base": true,
+          "openings": [
+            {
+              "id": "opening-ulkywrj",
+              "kind": "door",
+              "segment": 2,
+              "t": 0.5,
+              "visibility": "player",
+              "wallId": "wall-m71co44",
+              "width": 1
+            }
+          ],
+          "type": "walls",
+          "visibility": "player",
+          "visible": true,
+          "walls": [
+            {
+              "id": "wall-m71co44",
+              "closed": true,
+              "points": [
+                [0, 0],
+                [6, 0],
+                [6, 8],
+                [0, 8]
+              ],
+              "style": "solid",
+              "thickness": 0.15,
+              "visibility": "player"
+            }
+          ]
+        },
+        {
+          "id": "objects",
+          "name": "Objects",
+          "base": true,
+          "objects": [
+            {
+              "id": "obj-ivg9ic0",
+              "assetId": "sample/table",
+              "flip": {
+                "x": false,
+                "y": false
+              },
+              "layerId": "objects",
+              "pos": [2.5, 3.5],
+              "rotation": 0,
+              "scale": 1,
+              "visibility": "player"
+            },
+            {
+              "id": "obj-xjuak4b",
+              "assetId": "sample/barrel",
+              "flip": {
+                "x": false,
+                "y": false
+              },
+              "layerId": "objects",
+              "pos": [5.5, 0.5],
+              "rotation": 0,
+              "scale": 1,
+              "visibility": "player"
+            }
+          ],
+          "type": "objects",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "lights",
+          "name": "Lights",
+          "base": true,
+          "type": "lights",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "markers",
+          "name": "Markers",
+          "base": true,
+          "type": "markers",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "gm-notes",
+          "name": "GM notes",
+          "base": true,
+          "notes": [
+            {
+              "id": "note-8h1xz8r",
+              "pos": [3, 1],
+              "text": "The innkeeper is a vampire",
+              "visibility": "gm"
+            }
+          ],
+          "type": "gm-notes",
+          "visibility": "gm",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "upper-1",
+      "name": "Upper 1",
+      "layers": [
+        {
+          "id": "floor",
+          "name": "Floor",
+          "base": true,
+          "cells": {
+            "0,0": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,1": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,2": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,3": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,4": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,5": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,6": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "0,7": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,0": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,1": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,2": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,3": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,4": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,5": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,6": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "1,7": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,0": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,1": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,2": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,3": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,4": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,5": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,6": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "2,7": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,0": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,1": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,2": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,3": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,4": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,5": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,6": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "3,7": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,0": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,1": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,2": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,3": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,4": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,5": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,6": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "4,7": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,0": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,1": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,2": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,3": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,4": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,5": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,6": {
+              "fill": {
+                "color": "#a58660"
+              }
+            },
+            "5,7": {
+              "fill": {
+                "color": "#a58660"
+              }
+            }
+          },
+          "type": "floor",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "walls",
+          "name": "Walls",
+          "base": true,
+          "openings": [
+            {
+              "id": "opening-gjrb0yk",
+              "kind": "door",
+              "segment": 2,
+              "t": 0.5,
+              "visibility": "player",
+              "wallId": "wall-db7fw2t",
+              "width": 1
+            }
+          ],
+          "type": "walls",
+          "visibility": "player",
+          "visible": true,
+          "walls": [
+            {
+              "id": "wall-db7fw2t",
+              "closed": true,
+              "points": [
+                [0, 0],
+                [6, 0],
+                [6, 8],
+                [0, 8]
+              ],
+              "style": "solid",
+              "thickness": 0.15,
+              "visibility": "player"
+            }
+          ]
+        },
+        {
+          "id": "objects",
+          "name": "Objects",
+          "base": true,
+          "objects": [
+            {
+              "id": "obj-k6yjsql",
+              "assetId": "sample/gm-chest",
+              "flip": {
+                "x": false,
+                "y": false
+              },
+              "layerId": "objects",
+              "pos": [1.5, 1.5],
+              "rotation": 0,
+              "scale": 1,
+              "visibility": "gm"
+            }
+          ],
+          "type": "objects",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "lights",
+          "name": "Lights",
+          "base": true,
+          "type": "lights",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "markers",
+          "name": "Markers",
+          "base": true,
+          "type": "markers",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "gm-notes",
+          "name": "GM notes",
+          "base": true,
+          "type": "gm-notes",
+          "visibility": "gm",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "id": "marker-jqo5uw0",
+      "icon": "pin",
+      "label": "Stairs up",
+      "note": null,
+      "pos": [5, 7],
+      "target": "tavern#upper-1",
+      "visibility": "player"
+    },
+    {
+      "id": "marker-zdkeo1q",
+      "icon": "pin",
+      "label": "Smugglers Cellar Hatch",
+      "note": "[[GM Cellar Plans]]",
+      "pos": [1, 7],
+      "target": null,
+      "visibility": "gm"
+    }
+  ],
+  "parentChangedAt": null
+}

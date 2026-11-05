@@ -228,3 +228,8 @@ body,
   display: flex;
   align-items: center;
 }
+.view-level {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

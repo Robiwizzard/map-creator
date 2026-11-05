@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildLibrary } from '../assets/library';
 import { MemoryProjectStore } from '../model/projectStore';
-import { exportLeafletNote, notesTarget, safeNoteTitle } from './leafletNote';
+import { exportLeafletNote, notesTarget, safeNoteTitle, yamlText } from './leafletNote';
 import type { Layer, MapDoc, Marker, Project } from '../model/types';
 
 const layer = (type: Layer['type'], extra: Partial<Layer> = {}): Layer => ({
@@ -74,6 +74,54 @@ describe('leaflet note export', () => {
   it('makes file names safe', () => {
     expect(safeNoteTitle('A/B:C*D?"E"<F>|G', 'x')).toBe('ABCDEFG');
     expect(safeNoteTitle('///', 'fallback')).toBe('fallback');
+  });
+
+  it('strips link-breaking characters from note titles', () => {
+    expect(safeNoteTitle('A#B^C[D]E', 'x')).toBe('ABCDE');
+  });
+
+  it('quotes or sanitizes free-text YAML values', () => {
+    expect(yamlText('ft', 'cell')).toBe('ft');
+    expect(yamlText('  ', 'cell')).toBe('cell');
+    expect(yamlText('mi: x', 'cell')).toBe('"mi: x"');
+    expect(yamlText('ft # secret', 'cell')).toBe('ft secret');
+    expect(yamlText('line\none', 'cell')).toBe('line one');
+    expect(yamlText('- x', 'cell')).toBe('"- x"');
+  });
+
+  it('rejects ".." in the notes folder', async () => {
+    const store = new MemoryProjectStore();
+    const run = (notesFolder: string) =>
+      exportLeafletNote({
+        project,
+        map: tavern,
+        store,
+        outStore: store,
+        notesFolder,
+        rasterize,
+        library,
+      });
+    await expect(run('../outside')).rejects.toThrow();
+    await expect(run('a/../../b')).rejects.toThrow();
+    expect(store.files.size + store.binaries.size).toBe(0);
+    const bad = { ...project, vault: { path: 'V:/v', notesFolder: '..\\x' } };
+    expect(() => notesTarget(bad, () => store, store)).toThrow();
+  });
+
+  it('writes a quoted unit into the block', async () => {
+    const store = new MemoryProjectStore();
+    const map = { ...tavern, grid: { ...tavern.grid, unit: 'ft: "x" # y' } };
+    await exportLeafletNote({
+      project,
+      map,
+      store,
+      outStore: store,
+      notesFolder: 'n',
+      rasterize,
+      library,
+    });
+    const md = await store.readText('n/The Tavern.md');
+    expect(md).toContain('unit: "ft: \\"x\\" y"');
   });
 
   it('writes player PNGs and a note; GM markers never appear (snapshot)', async () => {

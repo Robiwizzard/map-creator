@@ -6,6 +6,8 @@ import {
   type ExportScene,
   type Rasterizer,
 } from './pngScene';
+import { t } from '../i18n';
+import { ProjectError } from '../model/projectIO';
 import { filterForPlayer, parseTarget } from '../model/visibility';
 import type { AssetLibrary, LibraryAsset } from '../assets/library';
 import type { ProjectStore } from '../model/projectStore';
@@ -15,10 +17,10 @@ import type { MapDoc, Marker, Project } from '../model/types';
 export const DEFAULT_NOTES_DIR = 'exports/notes';
 export const MAPS_DIR = 'Maps';
 
-/** Strip characters that are not allowed in file names. */
+/** Strip characters that are not allowed in file names or that break `[[links]]` (`#^[]`). */
 export function safeNoteTitle(name: string, fallback: string): string {
   const cleaned = name
-    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/[\\/:*?"<>|#^[\]]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || fallback;
@@ -49,6 +51,13 @@ const csv = (s: string) => (/[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+/** A free-text YAML value: one line, no `#` (comment marker), quoted unless plainly safe. */
+export function yamlText(s: string, fallback: string): string {
+  const v = oneLine(s.replace(/#/g, ''));
+  if (!v) return fallback;
+  return /^[A-Za-z0-9][A-Za-z0-9 ._()/-]*$/.test(v) ? v : JSON.stringify(v);
+}
+
 function markerLink(project: Project, marker: Marker): string {
   const targetId = marker.target ? parseTarget(marker.target).mapId : null;
   const target = targetId ? project.maps.find((m) => m.id === targetId) : undefined;
@@ -76,7 +85,7 @@ function levelBlock(project: Project, player: MapDoc, lv: NoteLevel): string {
     'minZoom: 1',
     'maxZoom: 10',
     'defaultZoom: 5',
-    `unit: ${oneLine(grid.unit) || 'cell'}`,
+    `unit: ${yamlText(grid.unit, 'cell')}`,
     `scale: ${Number((grid.size / lv.pxPerCell).toPrecision(4))}`,
   ];
   for (const m of player.markers) lines.push(markerLine(project, m, lv));
@@ -118,11 +127,15 @@ export interface LeafletExportOptions {
   pxPerCell?: number;
 }
 
-const joinPath = (...parts: string[]) =>
-  parts
+/** Join path parts with "/". A `..` segment is rejected so notes cannot leave the vault. */
+const joinPath = (...parts: string[]) => {
+  const segments = parts
     .map((p) => p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
     .filter(Boolean)
     .join('/');
+  if (segments.split('/').includes('..')) throw new ProjectError(t('export.badFolder'));
+  return segments;
+};
 
 /** Resolve the output store and folder from the project's vault setting. */
 export function notesTarget(
