@@ -81,6 +81,14 @@ export function GridSettings({ grid, onChange }: Props) {
         />
         {t('grid.overlay')}
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={grid.exportGrid === true}
+          onChange={(e) => onChange({ ...grid, exportGrid: e.target.checked })}
+        />
+        {t('grid.exportGrid')}
+      </label>
     </fieldset>
   );
 }

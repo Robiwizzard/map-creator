@@ -12,6 +12,8 @@ export interface Grid {
   unit: string;
   /** Show the grid overlay. Missing means on. */
   overlay?: boolean;
+  /** Include the grid overlay in exported PNGs. Missing means off. */
+  exportGrid?: boolean;
 }
 
 export interface MapRef {

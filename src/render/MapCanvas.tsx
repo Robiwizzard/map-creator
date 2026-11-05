@@ -57,7 +57,7 @@ export interface MarkerTool {
 export type SelectionAction = 'rotate90' | 'rotateFree' | 'delete' | 'duplicate';
 
 /** Loads (and caches) the texture for an asset image; calls `onLoaded` when one arrives. */
-type TextureGetter = (asset: LibraryAsset, file: string) => Texture | undefined;
+export type TextureGetter = (asset: LibraryAsset, file: string) => Texture | undefined;
 
 interface Props {
   /** Identifies the map; each map remembers its own pan and zoom. */
@@ -115,7 +115,7 @@ interface Props {
 const WALL_COLOR = 0x2b2620;
 
 /** Walls (thick dark strokes with gaps), door/window symbols and selection handles. */
-function buildWalls(layers: Layer[] | undefined, selectedId?: string | null): Graphics {
+export function buildWalls(layers: Layer[] | undefined, selectedId?: string | null): Graphics {
   const g = new Graphics();
   const { walls, openings } = collectWalls(layers);
   for (const w of walls) {
@@ -172,7 +172,7 @@ function drawOpening(g: Graphics, w: Wall, o: Opening): void {
 }
 
 /** One Graphics per layer, rebuilt only when the layer content changes (never per frame). */
-function buildFloor(
+export function buildFloor(
   layers: Layer[] | undefined,
   grid: Grid,
   assets: Map<string, LibraryAsset> | undefined,
@@ -225,7 +225,7 @@ const PLACEHOLDER_LOADING = 0x8a8070;
 const SELECT_COLOR = 0xe0a030;
 
 /** Sprites for placed objects; a placeholder box when the asset or its image is missing. */
-function buildObjects(
+export function buildObjects(
   layers: Layer[] | undefined,
   assets: Map<string, LibraryAsset> | undefined,
   getTexture: TextureGetter,
@@ -269,7 +269,7 @@ const hexToNumber = (hex: string): number => {
 const GLOW_STEPS = 16;
 
 /** Soft glows: stacked translucent discs approximate a radial gradient; blended additively. */
-function buildLights(layers: Layer[] | undefined): Container {
+export function buildLights(layers: Layer[] | undefined): Container {
   const root = new Container();
   for (const l of collectLights(layers)) {
     const g = new Graphics();
@@ -333,7 +333,10 @@ function addLabel(root: Container, text: string, x: number, y: number, gm: boole
 }
 
 /** Markers (icon + label) and GM notes (sticky labels). GM-only ones are drawn dimmed. */
-function buildMarkers(markers: Marker[] | undefined, layers: Layer[] | undefined): Container {
+export function buildMarkers(
+  markers: Marker[] | undefined,
+  layers: Layer[] | undefined,
+): Container {
   const root = new Container();
   for (const m of markers ?? []) {
     const g = new Graphics();

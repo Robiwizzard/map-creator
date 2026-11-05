@@ -628,6 +628,33 @@ export function App() {
     }
   };
 
+  const [exportGm, setExportGm] = useState(false);
+  const [exportPx, setExportPx] = useState('');
+  const onExportPng = async () => {
+    if (!opened || !activeDoc) return;
+    let pxPerCell: number | undefined;
+    if (exportPx.trim() !== '') {
+      pxPerCell = Number(exportPx);
+      if (!Number.isFinite(pxPerCell) || pxPerCell <= 0) {
+        setMessage(t('export.pngPxInvalid'));
+        return;
+      }
+    }
+    try {
+      const { exportMapPng } = await import('../export/pngScene');
+      const { rasterizeScene } = await import('../export/pngRaster');
+      const files = await exportMapPng(opened.session.store, activeDoc, rasterizeScene, {
+        levelId: activeDoc.kind === 'battlemap' ? levelId : undefined,
+        includeGm: exportGm,
+        pxPerCell,
+        assets: assetLibrary?.assets,
+      });
+      setMessage(t('export.pngDone', { files: files.join(', ') }));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const onSave = useCallback(async () => {
     if (!opened) return;
     try {
@@ -698,6 +725,28 @@ export function App() {
         <button onClick={() => void onSnapshot()} disabled={!opened || viewMode}>
           {t('project.snapshot')}
         </button>
+        <button onClick={() => void onExportPng()} disabled={!opened || !activeDoc}>
+          {t('export.png')}
+        </button>
+        <input
+          type="number"
+          min={1}
+          step="any"
+          value={exportPx}
+          onChange={(e) => setExportPx(e.target.value)}
+          placeholder={t('export.pngPxPlaceholder')}
+          aria-label={t('export.pngPx')}
+          title={t('export.pngPx')}
+          style={{ width: '7em' }}
+        />
+        <label>
+          <input
+            type="checkbox"
+            checked={exportGm}
+            onChange={(e) => setExportGm(e.target.checked)}
+          />
+          {t('export.pngGm')}
+        </label>
         <button
           onClick={toggleMode}
           aria-pressed={viewMode}
