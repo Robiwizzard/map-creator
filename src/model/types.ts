@@ -128,6 +128,8 @@ export interface Layer {
   objects?: MapObject[];
   /** Lights layer (and custom layers): light sources. */
   lights?: Light[];
+  /** GM-notes layer (and custom layers): sticky text notes. */
+  notes?: GmNote[];
 }
 
 export interface Level {
@@ -136,12 +138,22 @@ export interface Level {
   layers: Layer[];
 }
 
+/** A GM-only sticky text note placed on the map. */
+export interface GmNote {
+  id: string;
+  pos: [number, number];
+  text: string;
+  visibility: 'gm';
+}
+
+/** A map-level marker. `target` is a map id, "mapId#levelId", or null; `note` is "[[Title]]". */
 export interface Marker {
   id: string;
   pos: [number, number];
   label?: string;
+  icon?: string;
   target?: string | null;
-  note?: string;
+  note?: string | null;
   visibility: Visibility;
 }
 

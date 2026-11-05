@@ -4,6 +4,10 @@ import { ProjectError, newMapDoc, readMapFile, type ProjectSession } from './pro
 import { addMap, deleteMap, renameMap, type NewMapInput } from './tree';
 import type { Grid, MapDoc, MapRef } from './types';
 
+/** Map id of a marker target ("mapId" or "mapId#levelId"). */
+export const targetMapId = (target: string | null | undefined): string | null =>
+  target ? target.split('#')[0] : null;
+
 /** Return a loaded map, reading it from the store on first use. */
 export async function loadMap(session: ProjectSession, id: string): Promise<MapDoc> {
   const cached = session.maps.get(id);
@@ -80,7 +84,8 @@ export function deleteMapCommand(session: ProjectSession, id: string): Command {
   let index = 0;
   let removedDoc: MapDoc | undefined;
   let reparented: string[] = [];
-  let cleared: { mapId: string; markerIds: string[] }[] = [];
+  let cleared: { mapId: string; markers: { id: string; target: string | null | undefined }[] }[] =
+    [];
   return {
     label: t('history.deleteMap'),
     do() {
@@ -94,10 +99,10 @@ export function deleteMapCommand(session: ProjectSession, id: string): Command {
       cleared = [];
       for (const [mapId, d] of session.maps) {
         if (mapId === id) continue;
-        const hit = d.markers.filter((mk) => mk.target === id);
+        const hit = d.markers.filter((mk) => targetMapId(mk.target) === id);
         if (!hit.length) continue;
+        cleared.push({ mapId, markers: hit.map((mk) => ({ id: mk.id, target: mk.target })) });
         for (const mk of hit) mk.target = null;
-        cleared.push({ mapId, markerIds: hit.map((mk) => mk.id) });
         session.markDirty(mapId);
       }
       removedDoc = session.maps.get(id);
@@ -112,10 +117,13 @@ export function deleteMapCommand(session: ProjectSession, id: string): Command {
       );
       maps.splice(Math.min(index, maps.length), 0, removed);
       session.project = { ...session.project, maps };
-      for (const { mapId, markerIds } of cleared) {
+      for (const { mapId, markers } of cleared) {
         const d = session.maps.get(mapId);
         if (!d) continue;
-        for (const mk of d.markers) if (markerIds.includes(mk.id)) mk.target = id;
+        for (const mk of d.markers) {
+          const orig = markers.find((x) => x.id === mk.id);
+          if (orig) mk.target = orig.target;
+        }
         session.markDirty(mapId);
       }
       if (removedDoc) session.maps.set(id, removedDoc);

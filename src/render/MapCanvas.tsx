@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Application, Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
 import { t } from '../i18n';
 import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
 import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
 import { fillColor } from '../model/floor';
 import { collectObjects, objectSize, variantFile } from '../model/objects';
 import { collectLights } from '../model/lights';
+import { collectNotes } from '../model/gmNotes';
 import {
   applyBox,
   applyClick,
@@ -27,7 +28,7 @@ import {
   wallSpans,
 } from '../model/walls';
 import { DEFAULT_VIEWPORT, panBy, screenToCell, zoomAt, type Viewport } from '../editor/viewport';
-import type { Background, Grid, Layer, Opening, Wall } from '../model/types';
+import type { Background, Grid, Layer, Marker, Opening, Wall } from '../model/types';
 import type { ProjectStore } from '../model/projectStore';
 
 export interface WallTool {
@@ -47,6 +48,10 @@ export interface ObjectTool {
 
 export interface LightTool {
   mode: 'place';
+}
+
+export interface MarkerTool {
+  mode: 'marker' | 'note';
 }
 
 export type SelectionAction = 'rotate90' | 'rotateFree' | 'delete' | 'duplicate';
@@ -88,6 +93,13 @@ interface Props {
   /** Active light tool (click to place a light); omit for none. */
   lightTool?: LightTool | null;
   onPlaceLight?: (point: Point) => void;
+  /** Map markers (map-level); drawn above everything but the selection. */
+  markers?: Marker[];
+  /** Active marker / GM note tool (click to place); omit for none. */
+  markerTool?: MarkerTool | null;
+  onPlaceMarker?: (point: Point, mode: 'marker' | 'note') => void;
+  /** Double-click on a marker that has a target. */
+  onOpenMarker?: (markerId: string) => void;
   /** Place the picked asset at a cell-unit point (place tool click or drag-and-drop). */
   onPlace?: (point: Point, assetId?: string) => void;
   onSelect?: (selection: Selection) => void;
@@ -274,9 +286,93 @@ function buildLights(layers: Layer[] | undefined): Container {
   return root;
 }
 
+function drawMarkerIcon(g: Graphics, icon: string | undefined, color: number): void {
+  const edge = { width: 0.03, color: 0x2b2620 };
+  switch (icon) {
+    case 'star': {
+      const pts: number[] = [];
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 0.14 : 0.32;
+        const a = (Math.PI * i) / 5 - Math.PI / 2;
+        pts.push(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.poly(pts).fill(color).stroke(edge);
+      break;
+    }
+    case 'flag':
+      g.rect(-0.02, -0.34, 0.04, 0.68).fill(0x2b2620);
+      g.poly([0.02, -0.34, 0.34, -0.2, 0.02, -0.06]).fill(color);
+      break;
+    case 'diamond':
+      g.poly([0, -0.32, 0.26, 0, 0, 0.32, -0.26, 0]).fill(color).stroke(edge);
+      break;
+    case 'tower':
+      g.rect(-0.16, -0.3, 0.32, 0.6).fill(color).stroke(edge);
+      g.rect(-0.16, -0.38, 0.08, 0.1).fill(0x2b2620);
+      g.rect(0.08, -0.38, 0.08, 0.1).fill(0x2b2620);
+      break;
+    default:
+      g.circle(0, -0.12, 0.2).fill(color).stroke(edge);
+      g.poly([-0.12, 0, 0.12, 0, 0, 0.32]).fill(color);
+  }
+}
+
+function addLabel(root: Container, text: string, x: number, y: number, gm: boolean): void {
+  if (!text) return;
+  const label = new Text({
+    text,
+    style: { fontSize: 32, fill: 0x2b2620, fontFamily: 'sans-serif', fontWeight: 'bold' },
+  });
+  label.scale.set(0.012);
+  label.anchor.set(0.5, 0);
+  label.position.set(x, y);
+  if (gm) label.alpha = 0.7;
+  root.addChild(label);
+}
+
+/** Markers (icon + label) and GM notes (sticky labels). GM-only ones are drawn dimmed. */
+function buildMarkers(markers: Marker[] | undefined, layers: Layer[] | undefined): Container {
+  const root = new Container();
+  for (const m of markers ?? []) {
+    const g = new Graphics();
+    drawMarkerIcon(g, m.icon, m.target ? 0xd9a441 : 0xc0504d);
+    g.position.set(m.pos[0], m.pos[1]);
+    if (m.visibility === 'gm') g.alpha = 0.7;
+    root.addChild(g);
+    addLabel(root, m.label ?? '', m.pos[0], m.pos[1] + 0.36, m.visibility === 'gm');
+  }
+  for (const n of collectNotes(layers)) {
+    const note = new Text({
+      text: n.text,
+      style: {
+        fontSize: 28,
+        fill: 0x3a3320,
+        fontFamily: 'sans-serif',
+        wordWrap: true,
+        wordWrapWidth: 260,
+      },
+    });
+    note.scale.set(0.012);
+    const pad = 0.12;
+    const w = note.width + pad * 2;
+    const h = note.height + pad * 2;
+    const g = new Graphics()
+      .rect(0, 0, w, h)
+      .fill({ color: 0xfff3a8, alpha: 0.9 })
+      .stroke({ width: 0.02, color: 0xb59b2a });
+    note.position.set(pad, pad);
+    const sticky = new Container();
+    sticky.addChild(g, note);
+    sticky.position.set(n.pos[0] - w / 2, n.pos[1] - h / 2);
+    root.addChild(sticky);
+  }
+  return root;
+}
+
 /** Outlines of the selected objects, shifted by `delta` while they are being dragged. */
 function drawSelection(
   g: Graphics,
+  markers: Marker[] | undefined,
   layers: Layer[] | undefined,
   assets: Map<string, LibraryAsset> | undefined,
   selection: Selection | undefined,
@@ -285,7 +381,17 @@ function drawSelection(
   g.clear();
   const ids = new Set(idsOfKind(selection ?? [], 'object'));
   const lightIds = new Set(idsOfKind(selection ?? [], 'light'));
-  if (!ids.size && !lightIds.size) return;
+  const markerIds = new Set(idsOfKind(selection ?? [], 'marker'));
+  const noteIds = new Set(idsOfKind(selection ?? [], 'note'));
+  if (!ids.size && !lightIds.size && !markerIds.size && !noteIds.size) return;
+  const anchors = [
+    ...(markers ?? []).filter((m) => markerIds.has(m.id)).map((m) => m.pos),
+    ...collectNotes(layers)
+      .filter((n) => noteIds.has(n.id))
+      .map((n) => n.pos),
+  ];
+  for (const a of anchors)
+    g.circle(a[0] + delta[0], a[1] + delta[1], 0.4).stroke({ width: 0.04, color: SELECT_COLOR });
   for (const o of collectObjects(layers)) {
     if (!ids.has(o.id)) continue;
     const c = objectCorners(o, assets?.get(o.assetId));
@@ -330,6 +436,10 @@ export function MapCanvas({
   selection,
   lightTool,
   onPlaceLight,
+  markers,
+  markerTool,
+  onPlaceMarker,
+  onOpenMarker,
   onPlace,
   onSelect,
   onObjectsMove,
@@ -360,6 +470,10 @@ export function MapCanvas({
     selection,
     lightTool,
     onPlaceLight,
+    markers,
+    markerTool,
+    onPlaceMarker,
+    onOpenMarker,
     onPlace,
     onSelect,
     onObjectsMove,
@@ -423,6 +537,10 @@ export function MapCanvas({
       selection,
       lightTool,
       onPlaceLight,
+      markers,
+      markerTool,
+      onPlaceMarker,
+      onOpenMarker,
       onPlace,
       onSelect,
       onObjectsMove,
@@ -453,6 +571,10 @@ export function MapCanvas({
     selection,
     lightTool,
     onPlaceLight,
+    markers,
+    markerTool,
+    onPlaceMarker,
+    onOpenMarker,
     onPlace,
     onSelect,
     onObjectsMove,
@@ -514,6 +636,7 @@ export function MapCanvas({
       const walls = new Container();
       const objectsLayer = new Container();
       const lightsLayer = new Container();
+      const markersLayer = new Container();
       const selGfx = new Graphics();
       world.addChild(
         bgPlaceholder,
@@ -523,6 +646,7 @@ export function MapCanvas({
         objectsLayer,
         lightsLayer,
         walls,
+        markersLayer,
         selGfx,
         preview,
       );
@@ -530,6 +654,7 @@ export function MapCanvas({
       const redrawSelection = () =>
         drawSelection(
           selGfx,
+          latest.current.markers,
           latest.current.layers,
           latest.current.assets,
           latest.current.selection,
@@ -546,6 +671,8 @@ export function MapCanvas({
         objectsLayer.addChild(buildObjects(latest.current.layers, as, tex));
         lightsLayer.removeChildren().forEach((c) => c.destroy());
         lightsLayer.addChild(buildLights(latest.current.layers));
+        markersLayer.removeChildren().forEach((c) => c.destroy());
+        markersLayer.addChild(buildMarkers(latest.current.markers, latest.current.layers));
         redrawSelection();
         walls.removeChildren().forEach((c) => c.destroy());
         walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId));
@@ -708,6 +835,8 @@ export function MapCanvas({
           walls: ws,
           openings: ops,
           lights: collectLights(latest.current.layers),
+          markers: latest.current.markers,
+          notes: collectNotes(latest.current.layers),
           assets: (id) => lib?.get(id),
           px: 1 / getVp().scale,
         };
@@ -724,6 +853,12 @@ export function MapCanvas({
       const lightDown = (e: PointerEvent): boolean => {
         if (!latest.current.lightTool || e.button !== 0) return false;
         latest.current.onPlaceLight?.(pointerCell(e));
+        return true;
+      };
+      const markerDown = (e: PointerEvent): boolean => {
+        const mt = latest.current.markerTool;
+        if (!mt || e.button !== 0) return false;
+        latest.current.onPlaceMarker?.(pointerCell(e), mt.mode);
         return true;
       };
       const objectDown = (e: PointerEvent): boolean => {
@@ -787,7 +922,7 @@ export function MapCanvas({
           e.preventDefault();
           return;
         }
-        if (wallDown(e) || lightDown(e) || objectDown(e)) return;
+        if (wallDown(e) || lightDown(e) || markerDown(e) || objectDown(e)) return;
         const tl = latest.current.tool;
         if (e.button === 0 && tl && latest.current.onStroke) {
           stroke = {
@@ -835,8 +970,17 @@ export function MapCanvas({
           canvas.releasePointerCapture(e.pointerId);
           if (done.moved) {
             const sel = latest.current.selection ?? [];
-            const ids = [...idsOfKind(sel, 'object'), ...idsOfKind(sel, 'light')];
-            const movable = done.hit?.kind === 'object' || done.hit?.kind === 'light';
+            const ids = [
+              ...idsOfKind(sel, 'object'),
+              ...idsOfKind(sel, 'light'),
+              ...idsOfKind(sel, 'marker'),
+              ...idsOfKind(sel, 'note'),
+            ];
+            const movable =
+              done.hit?.kind === 'object' ||
+              done.hit?.kind === 'light' ||
+              done.hit?.kind === 'marker' ||
+              done.hit?.kind === 'note';
             if (ids.length && movable) latest.current.onObjectsMove?.(delta);
             else redrawSelection();
           } else if (done.wasSelected && done.hit) {
@@ -889,7 +1033,19 @@ export function MapCanvas({
       canvas.addEventListener('pointerdown', onDown);
       canvas.addEventListener('pointermove', onMove);
       canvas.addEventListener('pointerup', onUp);
-      canvas.addEventListener('dblclick', finishWall);
+      const onDblClick = (e: MouseEvent) => {
+        const cur = latest.current;
+        if (cur.markerTool || cur.lightTool || cur.wallTool?.mode === 'wall') {
+          finishWall();
+          return;
+        }
+        // Edit mode: double-click a linked marker to open its target map.
+        const hit = hitTest(pointerCell(e as PointerEvent), hitData());
+        if (hit?.kind === 'marker' && cur.markers?.find((m) => m.id === hit.id)?.target)
+          cur.onOpenMarker?.(hit.id);
+        else finishWall();
+      };
+      canvas.addEventListener('dblclick', onDblClick);
       canvas.addEventListener('wheel', onWheel, { passive: false });
       offEvents = () => {
         window.removeEventListener('keydown', onKeyDown);

@@ -10,6 +10,7 @@ import { LayerPanel } from './LayerPanel';
 import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
+import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { AssetImportPanel } from './AssetImportPanel';
 import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
@@ -49,8 +50,24 @@ import {
   setLightPropsCommand,
   type LightPatch,
 } from '../model/lights';
+import {
+  createChildMapFromMarkerInSession,
+  deleteMarkersCommand,
+  moveMarkersCommand,
+  placeMarkerInSession,
+  setMarkerPropsCommand,
+  targetMapId,
+  type MarkerPatch,
+} from '../model/markers';
+import {
+  collectNotes,
+  deleteNotesCommand,
+  moveNotesCommand,
+  placeNoteInSession,
+  setNoteTextCommand,
+} from '../model/gmNotes';
 import type { SelectionAction } from '../render/MapCanvas';
-import type { FloorFill, OpeningKind } from '../model/types';
+import type { FloorFill, MapKind, OpeningKind } from '../model/types';
 import { paintFloorInSession, fillColor, FLOOR_PALETTE } from '../model/floor';
 import type { BrushSize } from '../editor/floor';
 import {
@@ -126,6 +143,7 @@ export function App() {
   const [pickedAsset, setPickedAsset] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>([]);
   const [lightPlacing, setLightPlacing] = useState(false);
+  const [markerMode, setMarkerMode] = useState<MarkerMode>('off');
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
   const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
@@ -235,6 +253,7 @@ export function App() {
     floorMode !== 'off' &&
     wallMode === 'off' &&
     !lightPlacing &&
+    markerMode === 'off' &&
     objectMode === 'off'
       ? { mode: floorMode, size: brushSize }
       : null;
@@ -245,10 +264,17 @@ export function App() {
     [assetLibrary],
   );
   const objectTool = activeDoc && objectMode !== 'off' ? { mode: objectMode } : null;
+  const markerTool = markerMode !== 'off' ? { mode: markerMode } : null;
   const lightTool =
     activeDoc?.kind === 'battlemap' && lightPlacing ? { mode: 'place' as const } : null;
   // Drop selected ids that no longer exist (deleted, undone, other level).
   const levelLayers = level?.layers;
+  const markersHidden = levelLayers?.some((l) => l.type === 'markers' && l.visible === false);
+  const docMarkers = activeDoc?.markers;
+  const visibleMarkers = useMemo(
+    () => (markersHidden ? [] : (docMarkers ?? [])),
+    [markersHidden, docMarkers],
+  );
   const validSelection = useMemo(() => {
     if (!levelLayers) return [];
     const objs = new Set(collectObjects(levelLayers).map((o) => o.id));
@@ -256,14 +282,18 @@ export function App() {
     const { walls, openings } = collectWalls(levelLayers);
     const wallIds = new Set(walls.map((w) => w.id));
     const openingIds = new Set(openings.map((o) => o.id));
+    const markerIdSet = new Set(visibleMarkers.map((m) => m.id));
+    const noteIdSet = new Set(collectNotes(levelLayers).map((n) => n.id));
     return selection.filter(
       (i) =>
         (i.kind === 'object' && objs.has(i.id)) ||
         (i.kind === 'light' && lightIdSet.has(i.id)) ||
+        (i.kind === 'marker' && markerIdSet.has(i.id)) ||
+        (i.kind === 'note' && noteIdSet.has(i.id)) ||
         (i.kind === 'wall' && wallIds.has(i.id)) ||
         (i.kind === 'opening' && openingIds.has(i.id)),
     );
-  }, [selection, levelLayers]);
+  }, [selection, levelLayers, visibleMarkers]);
   const selectedWall = validSelection.find((i) => i.kind === 'wall')?.id ?? null;
   const setSelectedWall = (id: string | null) => setSelection(id ? [{ kind: 'wall', id }] : []);
   const selectedObjects = useMemo(() => {
@@ -273,6 +303,14 @@ export function App() {
   const selectedLights = useMemo(() => {
     const ids = new Set(idsOfKind(validSelection, 'light'));
     return collectLights(levelLayers).filter((l) => ids.has(l.id));
+  }, [validSelection, levelLayers]);
+  const selectedMarkers = useMemo(() => {
+    const ids = new Set(idsOfKind(validSelection, 'marker'));
+    return visibleMarkers.filter((m) => ids.has(m.id));
+  }, [validSelection, visibleMarkers]);
+  const selectedNotes = useMemo(() => {
+    const ids = new Set(idsOfKind(validSelection, 'note'));
+    return collectNotes(levelLayers).filter((n) => ids.has(n.id));
   }, [validSelection, levelLayers]);
   const wallTool =
     activeDoc?.kind === 'battlemap' && wallMode !== 'off'
@@ -341,13 +379,56 @@ export function App() {
       runLayerCommand(s, activeId, (d) => setLightPropsCommand(s, d, { levelId, ids, patch })),
     );
   };
+  const markerIds = () => idsOfKind(validSelection, 'marker');
+  const noteIds = () => idsOfKind(validSelection, 'note');
+  const onPlaceMarker = (point: [number, number], mode: 'marker' | 'note') => {
+    if (!activeDoc || !activeId) return;
+    const pos = snapObjectPos(point, [1, 1], 0, activeDoc.grid, snap);
+    void run(async (s) => {
+      if (mode === 'marker') {
+        const id = await placeMarkerInSession(s, activeId, { pos });
+        setSelection([{ kind: 'marker', id }]);
+      } else {
+        const id = await placeNoteInSession(s, activeId, { levelId, activeLayerId, pos });
+        setSelection([{ kind: 'note', id }]);
+      }
+    });
+  };
+  const onMarkerPatch = (patch: MarkerPatch) => {
+    const ids = markerIds();
+    if (!activeId || !ids.length) return;
+    void run((s) =>
+      runLayerCommand(s, activeId, (d) => setMarkerPropsCommand(s, d, { ids, patch })),
+    );
+  };
+  const onNoteText = (text: string) => {
+    const ids = noteIds();
+    if (!activeId || !ids.length) return;
+    void run((s) =>
+      runLayerCommand(s, activeId, (d) => setNoteTextCommand(s, d, { levelId, ids, text })),
+    );
+  };
+  const onCreateChildFromMarker = (name: string, kind: MapKind) => {
+    const id = markerIds()[0];
+    if (!activeId || !id) return;
+    void run(async (s) => {
+      await createChildMapFromMarkerInSession(s, activeId, id, { name, kind });
+    });
+  };
+  const onOpenMarker = (id: string) => {
+    const target = targetMapId(activeDoc?.markers.find((m) => m.id === id)?.target);
+    if (target && opened?.session.project.maps.some((m) => m.id === target)) void onOpenMap(target);
+  };
   const onObjectsMove = (rawDelta: [number, number]) => {
     const ids = objectIds();
     const lIds = lightIds();
-    if (!activeId || !activeDoc || (!ids.length && !lIds.length)) return;
+    const mIds = markerIds();
+    const nIds = noteIds();
+    if (!activeId || !activeDoc || (!ids.length && !lIds.length && !mIds.length && !nIds.length))
+      return;
     let delta = rawDelta;
     const primary = selectedObjects[0];
-    const primaryLight = selectedLights[0];
+    const primaryLight = selectedLights[0] ?? selectedMarkers[0] ?? selectedNotes[0];
     if (snap && !primary && primaryLight) {
       const to = snapObjectPos(
         [primaryLight.pos[0] + rawDelta[0], primaryLight.pos[1] + rawDelta[1]],
@@ -372,6 +453,8 @@ export function App() {
         composeCommands(t('history.moveObjects'), [
           ...(ids.length ? [moveObjectsCommand(s, d, { levelId, ids, delta })] : []),
           ...(lIds.length ? [moveLightsCommand(s, d, { levelId, ids: lIds, delta })] : []),
+          ...(mIds.length ? [moveMarkersCommand(s, d, { ids: mIds, delta })] : []),
+          ...(nIds.length ? [moveNotesCommand(s, d, { levelId, ids: nIds, delta })] : []),
         ]),
       ),
     );
@@ -387,8 +470,12 @@ export function App() {
     const ids = objectIds();
     const lIds = lightIds();
     const wallIds = validSelection.filter((i) => i.kind === 'wall').map((i) => i.id);
-    if (!activeId || !opened || (!ids.length && !wallIds.length && !lIds.length)) return;
+    const mIds = markerIds();
+    const nIds = noteIds();
+    const any = ids.length || wallIds.length || lIds.length || mIds.length || nIds.length;
+    if (!activeId || !opened || !any) return;
     if (!ids.length && (action === 'rotate90' || action === 'rotateFree')) return;
+    if (!ids.length && !lIds.length && action === 'duplicate') return;
     void run((s) =>
       runLayerCommand(s, activeId, (d) => {
         if (action === 'delete') {
@@ -396,6 +483,8 @@ export function App() {
             ...(ids.length ? [deleteObjectsCommand(s, d, { levelId, ids })] : []),
             ...(lIds.length ? [deleteLightsCommand(s, d, { levelId, ids: lIds })] : []),
             ...(wallIds.length ? [deleteWallsCommand(s, d, { levelId, wallIds })] : []),
+            ...(mIds.length ? [deleteMarkersCommand(s, d, { ids: mIds })] : []),
+            ...(nIds.length ? [deleteNotesCommand(s, d, { levelId, ids: nIds })] : []),
           ];
           setSelection([]);
           return composeCommands(t('history.deleteSelection'), cmds);
@@ -620,6 +709,7 @@ export function App() {
                   if (m !== 'off') {
                     setObjectMode('off');
                     setLightPlacing(false);
+                    setMarkerMode('off');
                   }
                 }}
                 onSize={setBrushSize}
@@ -638,6 +728,7 @@ export function App() {
                     setFloorMode('off');
                     setWallMode('off');
                     setLightPlacing(false);
+                    setMarkerMode('off');
                   }
                 }}
                 onPatch={onObjectPatch}
@@ -653,9 +744,30 @@ export function App() {
                     setFloorMode('off');
                     setObjectMode('off');
                     setWallMode('off');
+                    setMarkerMode('off');
                   }
                 }}
                 onPatch={onLightPatch}
+              />
+            )}
+            {activeDoc && (
+              <MarkerPanel
+                mode={markerMode}
+                maps={opened.session.project.maps}
+                selectedMarkers={selectedMarkers}
+                selectedNotes={selectedNotes}
+                onMode={(m) => {
+                  setMarkerMode(m);
+                  if (m !== 'off') {
+                    setFloorMode('off');
+                    setObjectMode('off');
+                    setWallMode('off');
+                    setLightPlacing(false);
+                  }
+                }}
+                onPatch={onMarkerPatch}
+                onCreateChild={onCreateChildFromMarker}
+                onNoteText={onNoteText}
               />
             )}
             {activeDoc?.kind === 'battlemap' && (
@@ -670,6 +782,7 @@ export function App() {
                     setFloorMode('off');
                     setObjectMode('off');
                     setLightPlacing(false);
+                    setMarkerMode('off');
                   }
                 }}
                 onClosed={setWallClosed}
@@ -715,6 +828,7 @@ export function App() {
                 setFloorMode('off');
                 setWallMode('off');
                 setLightPlacing(false);
+                setMarkerMode('off');
               }}
             />
             {activeDoc && (
@@ -746,6 +860,10 @@ export function App() {
               selection={validSelection}
               lightTool={lightTool}
               onPlaceLight={onPlaceLight}
+              markers={visibleMarkers}
+              markerTool={markerTool}
+              onPlaceMarker={onPlaceMarker}
+              onOpenMarker={onOpenMarker}
               onPlace={onPlace}
               onSelect={setSelection}
               onObjectsMove={onObjectsMove}

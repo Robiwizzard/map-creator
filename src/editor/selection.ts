@@ -1,13 +1,12 @@
-import type { Light, MapObject, Opening, Wall } from '../model/types';
+import type { GmNote, Light, MapObject, Marker, Opening, Wall } from '../model/types';
 import { nearestOnWall, openingGeometry } from '../model/walls';
 import { objectSize, type ObjectAsset } from '../model/objects';
 import type { Point } from './grid';
 
 /**
- * The single selection model: objects now, walls and openings too; markers (ticket 15) add
- * the 'marker' kind without changing anything else.
+ * The single selection model: objects, walls, openings, lights, markers and GM notes.
  */
-export type SelectionKind = 'object' | 'wall' | 'opening' | 'marker' | 'light';
+export type SelectionKind = 'object' | 'wall' | 'opening' | 'marker' | 'light' | 'note';
 export interface SelectionItem {
   kind: SelectionKind;
   id: string;
@@ -104,6 +103,9 @@ export interface HitData {
   openings: Opening[];
   /** Lights, bottom to top (optional: omitted on callers that predate lights). */
   lights?: Light[];
+  /** Map markers and GM notes (optional: omitted on callers that predate ticket 15). */
+  markers?: Marker[];
+  notes?: GmNote[];
   assets: (id: string) => ObjectAsset | undefined;
   /** One screen pixel in cells, for tolerances. */
   px: number;
@@ -112,8 +114,21 @@ export interface HitData {
 /** Lights are picked by their centre handle, a few screen pixels wide (at least 0.25 cells). */
 export const lightHitRadius = (px: number): number => Math.max(0.25, 8 * px);
 
+/** Markers and GM notes are picked by their anchor icon. */
+export const markerHitRadius = (px: number): number => Math.max(0.3, 10 * px);
+
 /** What a click at `p` hits: lights first (small handles), then topmost object, then openings, then walls. */
 export function hitTest(p: Point, d: HitData): SelectionItem | null {
+  const markers = d.markers ?? [];
+  for (let i = markers.length - 1; i >= 0; i--) {
+    if (Math.hypot(p[0] - markers[i].pos[0], p[1] - markers[i].pos[1]) <= markerHitRadius(d.px))
+      return { kind: 'marker', id: markers[i].id };
+  }
+  const notes = d.notes ?? [];
+  for (let i = notes.length - 1; i >= 0; i--) {
+    if (Math.hypot(p[0] - notes[i].pos[0], p[1] - notes[i].pos[1]) <= markerHitRadius(d.px))
+      return { kind: 'note', id: notes[i].id };
+  }
   const lights = d.lights ?? [];
   for (let i = lights.length - 1; i >= 0; i--) {
     if (Math.hypot(p[0] - lights[i].pos[0], p[1] - lights[i].pos[1]) <= lightHitRadius(d.px))
@@ -142,6 +157,12 @@ export function boxHits(box: Box, d: Omit<HitData, 'px'>): Selection {
   const inside = (q: Point) =>
     q[0] >= box.minX && q[0] <= box.maxX && q[1] >= box.minY && q[1] <= box.maxY;
   return [
+    ...(d.markers ?? [])
+      .filter((m) => inside(m.pos))
+      .map((m): SelectionItem => ({ kind: 'marker', id: m.id })),
+    ...(d.notes ?? [])
+      .filter((n) => inside(n.pos))
+      .map((n): SelectionItem => ({ kind: 'note', id: n.id })),
     ...(d.lights ?? [])
       .filter((l) => inside(l.pos))
       .map((l): SelectionItem => ({ kind: 'light', id: l.id })),
