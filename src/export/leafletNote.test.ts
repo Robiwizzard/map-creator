@@ -124,6 +124,35 @@ describe('leaflet note export', () => {
     expect(md).toContain('unit: "ft: \\"x\\" y"');
   });
 
+  it('writes each level-pinned marker only in its own level block', async () => {
+    const store = new MemoryProjectStore();
+    const map: MapDoc = {
+      ...tavern,
+      markers: [
+        mk('p1', [1, 1], 'player', { label: 'OnlyGround', levelId: 'l1' }),
+        mk('p2', [1, 1], 'player', { label: 'OnlyUpper', levelId: 'l2' }),
+        mk('p3', [1, 1], 'player', { label: 'Everywhere' }),
+      ],
+    };
+    await exportLeafletNote({
+      project,
+      map,
+      store,
+      outStore: store,
+      notesFolder: 'n',
+      rasterize,
+      library,
+    });
+    const md = await store.readText('n/The Tavern.md');
+    const [ground, upper] = md.split('## Upstairs');
+    expect(ground).toContain('OnlyGround');
+    expect(ground).not.toContain('OnlyUpper');
+    expect(ground).toContain('Everywhere');
+    expect(upper).toContain('OnlyUpper');
+    expect(upper).not.toContain('OnlyGround');
+    expect(upper).toContain('Everywhere');
+  });
+
   it('writes player PNGs and a note; GM markers never appear (snapshot)', async () => {
     const store = new MemoryProjectStore();
     const written = await exportLeafletNote({

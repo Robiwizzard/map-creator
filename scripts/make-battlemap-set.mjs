@@ -739,6 +739,16 @@ def('workbench', {
     paint(i, circle(180, 74, 14), [150, 150, 156], { seed: sd + 2, shadow: false });
   },
 });
+def('stairs', {
+  w: 1,
+  h: 2,
+  tags: ['stairs', 'stair', 'steps'],
+  draw(i, v, sd) {
+    paint(i, box(70, 140, 62, 132, 4), STONES[v], { seed: sd });
+    for (let k = 0; k < 7; k++) tint(i, box(70, 36 + k * 34, 52, 2.5), mul(STONES[v], 0.55), 0.9);
+    fill(i, box(70, 140, 4, 120, 2), mul(STONES[v], 1.25), 0.35, 1);
+  },
+});
 def('rug', {
   w: 2,
   h: 3,

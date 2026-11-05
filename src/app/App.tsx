@@ -9,6 +9,7 @@ import {
   breadcrumbs,
   filterLayersForPlayer,
   filterMarkersForPlayer,
+  markersOnLevel,
   parseTarget,
 } from '../model/visibility';
 import { GridSettings } from './GridSettings';
@@ -339,12 +340,13 @@ export function App() {
   const docLevels = activeDoc?.levels;
   const visibleMarkers = useMemo(() => {
     if (markersHidden) return [];
-    if (!asPlayer) return docMarkers ?? [];
+    const onLevel = markersOnLevel(docMarkers ?? [], levelId);
+    if (!asPlayer) return onLevel;
     return filterMarkersForPlayer(
-      docMarkers ?? [],
+      onLevel,
       (docLevels ?? []).flatMap((lv) => lv.layers),
     );
-  }, [markersHidden, docMarkers, docLevels, asPlayer]);
+  }, [markersHidden, docMarkers, docLevels, asPlayer, levelId]);
   const validSelection = useMemo(() => {
     if (!levelLayers) return [];
     const objs = new Set(collectObjects(levelLayers).map((o) => o.id));

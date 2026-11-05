@@ -1,18 +1,33 @@
 import { t } from '../../i18n';
 import type { Point } from '../../editor/grid';
 import type { AssetEntry } from '../../assets/manifest';
-import type { Level, Opening, Wall } from '../../model/types';
+import { isCommercialSafe } from '../../assets/browse';
+import type { Command } from '../../model/commands';
+import { baseLayers } from '../../model/layers';
+import { levelSlug } from '../../model/levels';
+import type { Level, Marker, Opening, Wall } from '../../model/types';
+import { openingGeometry } from '../../model/walls';
 import { polygonArea, polygonAreaFrom, selectRoom, type Area } from '../area';
 import {
   plainDataCommand,
   plainPreviewLayers,
   registerGenerator,
   type Generator,
+  type GeneratorContext,
+  type GeneratorTarget,
+  type PlainObject,
   type PlainOpening,
   type PlainOutput,
   type PlainWall,
 } from '../framework';
-import { inRegion, type Poly } from '../occupancy';
+import {
+  createOccupancy,
+  insideArea,
+  inRegion,
+  rectPoly,
+  type Occupancy,
+  type Poly,
+} from '../occupancy';
 import type { Rng } from '../rng';
 import buildingTypesData from './buildingTypes.json';
 import { furnishRoomGenerator, roomTypes } from './furnishRoom';
@@ -25,12 +40,18 @@ export interface RoomProgramEntry {
   required?: boolean;
   count?: [number, number];
 }
-export interface BuildingTypeDef {
-  /** Room type that gets the exterior door. */
+/** The room program of one level. */
+export interface LevelProgram {
+  /** Room type that gets the exterior door (upper floors and cellar: preferred for the stairs). */
   entrance: string;
   rooms: RoomProgramEntry[];
   /** Pairs of room types that like to be next to each other (and are joined by a door). */
   adjacency: [string, string][];
+}
+/** The ground floor program, plus the programs of its upper floors and cellar. */
+export interface BuildingTypeDef extends LevelProgram {
+  upper: LevelProgram;
+  cellar: LevelProgram;
 }
 
 export const BUILDING_TYPES = [
@@ -48,6 +69,10 @@ export interface BuildingParams {
   buildingType: BuildingType;
   /** Only use commercial-safe assets (the app also filters the library it passes in). */
   commercialSafeOnly: boolean;
+  /** Extra floors above the ground floor, 0 to 3 (default 0). */
+  upperFloors?: number;
+  /** Add a cellar below the ground floor (default false). */
+  cellar?: boolean;
 }
 
 export interface BuildingRoom {
@@ -57,12 +82,51 @@ export interface BuildingRoom {
   polygon: Poly;
   area: number;
   entrance: boolean;
+  /** True when the room holds the stairs (levels of a multi-storey building). */
+  stairs?: boolean;
+}
+
+export interface Stairwell {
+  pos: Point;
+  /** Degrees, as on a map object. */
+  rotation: number;
+  /** Width and height on the map (after the rotation). */
+  size: Point;
+  /** Same polygon on every connected level (grid independent). */
+  polygon: Poly;
+  /** Library asset of the stair object; absent when the library has none. */
+  assetId?: string;
+}
+
+export interface StairMarkerSpec {
+  /** Level the marker lives on (`ground` is the level the generator ran on). */
+  levelKey: string;
+  pos: Point;
+  label: string;
+  /** Level it links to. */
+  targetKey: string;
+}
+
+/** An extra level (cellar or upper floor): plain data like the ground level's. */
+export interface BuildingLevelOutput extends PlainOutput {
+  key: string;
+  name: string;
+  rooms: BuildingRoom[];
 }
 
 export interface BuildingOutput extends PlainOutput {
   rooms: BuildingRoom[];
   warnings: string[];
+  /** Cellar first, then upper floors bottom to top. Empty for a single-storey building. */
+  extraLevels: BuildingLevelOutput[];
+  stairwell?: Stairwell;
+  stairMarkers: StairMarkerSpec[];
 }
+
+export const GROUND_KEY = 'ground';
+export const CELLAR_KEY = 'cellar';
+export const upperKey = (n: number): string => `upper-${n}`;
+export const MAX_UPPER_FLOORS = 3;
 
 const DOOR_WIDTH = 1;
 const MIN_DOOR_LENGTH = 1.5;
@@ -70,6 +134,11 @@ const OUTER_THICKNESS = 0.3;
 const INNER_THICKNESS = 0.15;
 /** Smallest allowed "width" of a room: 2 x area / perimeter. */
 const MIN_INRADIUS = 0.9;
+const STAIR_MARGIN = 0.35;
+const STAIR_DOOR_CLEARANCE = 1;
+const STAIR_ATTEMPTS = 30;
+const STAIR_MARKER_OFFSET = 0.4;
+const DEFAULT_STAIR_SIZE: Point = [1, 2];
 
 // ---------- polygon splitting ----------
 
@@ -184,7 +253,7 @@ interface Slot {
 }
 
 /** The rooms a building of this size gets: required ones first, then optional ones that fit. */
-function chooseSlots(def: BuildingTypeDef, total: number, rng: Rng, warnings: string[]): Slot[] {
+function chooseSlots(def: LevelProgram, total: number, rng: Rng, warnings: string[]): Slot[] {
   const required: Slot[] = [];
   const optional: Slot[] = [];
   for (const r of def.rooms) {
@@ -220,7 +289,7 @@ function chooseSlots(def: BuildingTypeDef, total: number, rng: Rng, warnings: st
 }
 
 /** Slot order for the partition: entrance first, then rooms that like the previous one. */
-function orderSlots(slots: Slot[], def: BuildingTypeDef, rng: Rng): Slot[] {
+function orderSlots(slots: Slot[], def: LevelProgram, rng: Rng): Slot[] {
   const likes = (a: string, b: string) =>
     def.adjacency.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
   const left = rng.shuffle(slots);
@@ -455,9 +524,96 @@ export function interiorPoint(poly: Poly): Point {
   return best;
 }
 
+// ---------- one command for all levels ----------
+
+/**
+ * One undoable command that writes the ground level as plain data and, when the building has
+ * more levels, adds them next to it (cellar below, upper floors above), fills each, and adds
+ * the stair markers. Levels, layers and markers are looked up at run time; ids are made on the
+ * first run and reused on redo. Undo removes exactly what was added.
+ */
+function buildingCommand(out: BuildingOutput, target: GeneratorTarget): Command {
+  const ground = plainDataCommand(target, {
+    walls: out.walls,
+    openings: out.openings,
+    objects: out.objects,
+    floor: out.floor,
+  });
+  if (!out.extraLevels.length) return ground;
+  const { session, doc, levelId } = target;
+  const cellar = out.extraLevels.find((l) => l.key === CELLAR_KEY);
+  const uppers = out.extraLevels.filter((l) => l.key !== CELLAR_KEY);
+  let made:
+    { levels: Level[]; fills: Command[]; markers: Marker[]; ids: Map<string, string> } | undefined;
+
+  const make = () => {
+    const ids = new Map<string, string>([[GROUND_KEY, levelId]]);
+    const taken = doc.levels.map((l) => l.id);
+    const levels = out.extraLevels.map((l): Level => {
+      const id = levelSlug(l.name, taken);
+      taken.push(id);
+      ids.set(l.key, id);
+      return { id, name: l.name, layers: baseLayers(doc.kind) };
+    });
+    const fills = out.extraLevels.map((l) =>
+      plainDataCommand(
+        { ...target, levelId: ids.get(l.key)! },
+        { walls: l.walls, openings: l.openings, objects: l.objects, floor: l.floor },
+      ),
+    );
+    const used = new Set(doc.markers.map((m) => m.id));
+    const markers = out.stairMarkers.map((m): Marker => {
+      let id: string;
+      do id = `marker-${Math.random().toString(36).slice(2, 9)}`;
+      while (used.has(id));
+      used.add(id);
+      return {
+        id,
+        pos: [m.pos[0], m.pos[1]],
+        levelId: ids.get(m.levelKey)!,
+        label: m.label,
+        icon: 'diamond',
+        target: `${doc.id}#${ids.get(m.targetKey)!}`,
+        note: null,
+        visibility: 'player',
+      };
+    });
+    return { levels, fills, markers, ids };
+  };
+
+  return {
+    label: ground.label,
+    do: () => {
+      made ??= make();
+      const m = made;
+      const levels = [...doc.levels];
+      const at = () => levels.findIndex((l) => l.id === levelId);
+      if (at() < 0) throw new Error(t('levels.error.missing'));
+      const byKey = (key: string) => m.levels.find((l) => l.id === m.ids.get(key))!;
+      if (cellar) levels.splice(at(), 0, byKey(cellar.key));
+      levels.splice(at() + 1, 0, ...uppers.map((l) => byKey(l.key)));
+      doc.levels = levels;
+      ground.do();
+      m.fills.forEach((c) => c.do());
+      doc.markers = [...doc.markers, ...m.markers];
+      session.markDirty(doc.id);
+    },
+    undo: () => {
+      if (!made) return;
+      const added = new Set(made.levels.map((l) => l.id));
+      const marked = new Set(made.markers.map((m) => m.id));
+      doc.markers = doc.markers.filter((m) => !marked.has(m.id));
+      [...made.fills].reverse().forEach((c) => c.undo());
+      ground.undo();
+      doc.levels = doc.levels.filter((l) => !added.has(l.id));
+      session.markDirty(doc.id);
+    },
+  };
+}
+
 // ---------- generator ----------
 
-function violations(parts: Part[], footprint: Poly, entrance: string): number {
+function violations(parts: Part[], footprint: Poly, entrance: string, exterior: boolean): number {
   let bad = 0;
   for (const { poly, slot } of parts) {
     const a = polygonArea(poly);
@@ -469,11 +625,13 @@ function violations(parts: Part[], footprint: Poly, entrance: string): number {
     });
     if ((2 * a) / per < MIN_INRADIUS) bad += 1 + (MIN_INRADIUS - (2 * a) / per);
   }
-  const door = parts.some(
-    (p) =>
-      p.slot.type === entrance &&
-      exteriorStretches(p.poly, footprint).some((e) => e.len >= MIN_DOOR_LENGTH),
-  );
+  const door =
+    !exterior ||
+    parts.some(
+      (p) =>
+        p.slot.type === entrance &&
+        exteriorStretches(p.poly, footprint).some((e) => e.len >= MIN_DOOR_LENGTH),
+    );
   return bad + (door ? 0 : 5);
 }
 
@@ -489,6 +647,333 @@ function pickFloorFill(
   return pick ? { assetId: pick.id } : { color: '#b9a37a' };
 }
 
+/** Walls, doors and rooms of one level, before furniture. */
+interface LevelStructure {
+  program: LevelProgram;
+  rooms: BuildingRoom[];
+  walls: PlainWall[];
+  openings: PlainOpening[];
+  /** Centres of the doors between rooms and to the outside (stairs keep clear of them). */
+  doorCenters: Point[];
+  warnings: string[];
+}
+
+/**
+ * Divides the footprint into rooms for one level's program. `exterior` levels get the outside
+ * door; the others (cellar, upper floors) have rooms joined by interior doors only and are
+ * entered by the stairs. Doors form a spanning tree, so every room is reachable from any room
+ * (and so from the stairs).
+ */
+function layoutStructure(
+  footprint: Poly,
+  def: LevelProgram,
+  rng: Rng,
+  opts: { exterior: boolean; windows: boolean },
+  warnings: string[],
+): LevelStructure {
+  const { exterior } = opts;
+  const total = polygonArea(footprint);
+
+  // Rooms: retry the random partition a few times and keep the best one.
+  let best: { p: Partition; bad: number } | null = null;
+  for (let attempt = 0; attempt < 40 && (!best || best.bad > 0); attempt++) {
+    const slots = chooseSlots(def, total, rng, attempt === 0 ? warnings : []);
+    const p = partition([footprint], orderSlots(slots, def, rng), rng);
+    if (!p) continue;
+    const bad = violations(p.parts, footprint, def.entrance, exterior);
+    if (!best || bad < best.bad) best = { p, bad };
+  }
+  if (!best) throw new Error(t('generators.building.noPartition'));
+  if (best.bad > 0) warnings.push(t('generators.building.partitionPoor'));
+  const { parts, chords } = best.p;
+
+  const rooms: BuildingRoom[] = parts.map((p, i) => ({
+    id: `room-${i + 1}`,
+    type: p.slot.type,
+    polygon: p.poly,
+    area: polygonArea(p.poly),
+    entrance: false,
+  }));
+  const entranceIdx = rooms
+    .map((r, i) => ({
+      i,
+      type: r.type,
+      ext: Math.max(0, ...exteriorStretches(r.polygon, footprint).map((e) => e.len)),
+    }))
+    .filter((x) => x.type === def.entrance)
+    .sort((a, b) => b.ext - a.ext)[0].i;
+  rooms[entranceIdx].entrance = exterior;
+
+  // Walls: the outer wall follows the footprint, one open wall per cut.
+  const walls: PlainWall[] = [
+    { key: 'outer', points: footprint, closed: true, thickness: OUTER_THICKNESS },
+    ...chords.map(([a, b], i): PlainWall => ({
+      key: `cut-${i}`,
+      points: [a, b],
+      closed: false,
+      thickness: INNER_THICKNESS,
+    })),
+  ];
+  const openings: PlainOpening[] = [];
+
+  // Entrance door on the entrance room's longest exterior stretch.
+  const front = exteriorStretches(rooms[entranceIdx].polygon, footprint).sort(
+    (a, b) => b.len - a.len,
+  )[0];
+  if (exterior) {
+    if (front && front.len >= MIN_DOOR_LENGTH)
+      openings.push({
+        wallKey: 'outer',
+        segment: front.segment,
+        t: (front.t0 + front.t1) / 2,
+        width: DOOR_WIDTH,
+        kind: 'door',
+      });
+    else warnings.push(t('generators.building.noEntranceDoor'));
+  }
+
+  // Interior doors: a spanning tree from the entrance (preferred pairs first), then the
+  // other preferred pairs.
+  const likes = (a: string, b: string) =>
+    def.adjacency.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  interface Link {
+    a: number;
+    b: number;
+    o: Overlap;
+    /** Where the door goes: a point on the shared edge with room to walk on both sides. */
+    at: Point;
+    w: number;
+    preferred: boolean;
+  }
+  const links: Link[] = [];
+  for (let i = 0; i < rooms.length; i++)
+    for (let j = i + 1; j < rooms.length; j++) {
+      const o = sharedEdge(rooms[i].polygon, rooms[j].polygon);
+      if (!o || o.len < MIN_DOOR_LENGTH) continue;
+      const at = doorSpot(o, rooms[i].polygon, rooms[j].polygon);
+      if (!at) continue;
+      const preferred = likes(rooms[i].type, rooms[j].type);
+      links.push({ a: i, b: j, o, at, preferred, w: o.len + (preferred ? 100 : 0) + rng.next() });
+    }
+  const reached = new Set<number>([entranceIdx]);
+  const used = new Set<Link>();
+  for (;;) {
+    const next = links
+      .filter((l) => !used.has(l) && reached.has(l.a) !== reached.has(l.b))
+      .sort((x, y) => y.w - x.w)[0];
+    if (!next) break;
+    used.add(next);
+    reached.add(next.a);
+    reached.add(next.b);
+  }
+  for (const l of links) if (l.preferred) used.add(l);
+  const placed: Link[] = [];
+  for (const l of used) {
+    const mid = l.at;
+    const along = (a: Point, b: Point) =>
+      ((mid[0] - a[0]) * (b[0] - a[0]) + (mid[1] - a[1]) * (b[1] - a[1])) /
+      ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
+    const k = chords.findIndex(([a, b]) => {
+      const u = along(a, b);
+      return (
+        u > 0 &&
+        u < 1 &&
+        near(a[0] + (b[0] - a[0]) * u, mid[0], 1e-5) &&
+        near(a[1] + (b[1] - a[1]) * u, mid[1], 1e-5)
+      );
+    });
+    if (k < 0) continue;
+    placed.push(l);
+    openings.push({
+      wallKey: `cut-${k}`,
+      segment: 0,
+      t: along(chords[k][0], chords[k][1]),
+      width: DOOR_WIDTH,
+      kind: 'door',
+    });
+  }
+
+  const walkable = new Set<number>([entranceIdx]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const l of placed)
+      if (walkable.has(l.a) !== walkable.has(l.b)) {
+        walkable.add(l.a).add(l.b);
+        grew = true;
+      }
+  }
+  if (walkable.size < rooms.length) warnings.push(t('generators.building.unreachable'));
+
+  // Windows: the middle of every other exterior stretch of 2 cells or more.
+  if (opts.windows)
+    rooms.forEach((r, i) => {
+      for (const e of exteriorStretches(r.polygon, footprint)) {
+        if (e.len < 2) continue;
+        if (exterior && i === entranceIdx && e.segment === front?.segment && e.t0 === front.t0)
+          continue;
+        openings.push({
+          wallKey: 'outer',
+          segment: e.segment,
+          t: (e.t0 + e.t1) / 2,
+          width: DOOR_WIDTH,
+          kind: 'window',
+        });
+      }
+    });
+
+  const byKey = new Map(walls.map((w) => [w.key, w]));
+  const doorCenters: Point[] = [];
+  for (const o of openings) {
+    if (o.kind !== 'door') continue;
+    const w = byKey.get(o.wallKey)!;
+    const g = openingGeometry(
+      {
+        id: w.key,
+        points: w.points.map((p): [number, number] => [p[0], p[1]]),
+        closed: w.closed,
+        thickness: w.thickness ?? INNER_THICKNESS,
+        style: 'solid',
+        visibility: 'player',
+      },
+      {
+        id: 'x',
+        wallId: w.key,
+        segment: o.segment,
+        t: o.t,
+        width: o.width,
+        kind: o.kind,
+        visibility: 'player',
+      },
+    );
+    doorCenters.push([(g.from[0] + g.to[0]) / 2, (g.from[1] + g.to[1]) / 2]);
+  }
+  return { program: def, rooms, walls, openings, doorCenters, warnings };
+}
+
+/**
+ * Furnish each room from the walls just made (as a temporary level), so doors and wall
+ * thickness are the real ones.
+ */
+function furnishStructure(
+  st: LevelStructure,
+  ctx: GeneratorContext<BuildingParams>,
+  rng: Rng,
+  occupancy: Occupancy,
+): PlainObject[] {
+  const { map, params } = ctx;
+  const idOf = (key: string) => `gen-${key}`;
+  const tmpWalls: Wall[] = st.walls.map((w) => ({
+    id: idOf(w.key),
+    points: w.points.map((p): [number, number] => [p[0], p[1]]),
+    closed: w.closed,
+    thickness: w.thickness ?? INNER_THICKNESS,
+    style: 'solid',
+    visibility: 'player',
+  }));
+  const tmpOpenings: Opening[] = st.openings.map((o, i) => ({
+    id: `gen-opening-${i}`,
+    wallId: idOf(o.wallKey),
+    segment: o.segment,
+    t: o.t,
+    width: o.width,
+    kind: o.kind,
+    visibility: 'player',
+  }));
+  const tmpLevel: Level = {
+    id: 'gen-building',
+    name: 'building',
+    layers: [
+      {
+        id: 'gen-walls',
+        name: 'walls',
+        type: 'walls',
+        base: false,
+        visible: true,
+        visibility: 'player',
+        walls: tmpWalls,
+        openings: tmpOpenings,
+      },
+    ],
+  };
+  const furnishMap = { ...map, levels: [...map.levels, tmpLevel] };
+  const objects: PlainObject[] = [];
+  for (const r of st.rooms) {
+    if (!(r.type in roomTypes)) continue;
+    let roomArea: Area;
+    try {
+      roomArea = selectRoom(tmpLevel, map.grid, interiorPoint(r.polygon));
+    } catch {
+      roomArea = polygonAreaFrom(r.polygon, map.grid);
+    }
+    const out = furnishRoomGenerator.run({
+      ...ctx,
+      rng: rng.fork(`furnish-${r.id}`),
+      map: furnishMap,
+      area: roomArea,
+      occupancy,
+      params: {
+        roomType: r.type as never,
+        commercialSafeOnly: params.commercialSafeOnly,
+      },
+    });
+    objects.push(...(out.objects ?? []));
+    st.warnings.push(...out.warnings);
+  }
+  return objects;
+}
+
+// ---------- stairs ----------
+
+interface StairSpot {
+  key: string;
+  pos: Point;
+  rotation: number;
+  size: Point;
+  room: number;
+}
+
+/** Positions (and quarter turns) where the stairs fit wholly inside one room of a level. */
+function stairSpots(st: LevelStructure, size: Point, footprint: Poly): Map<string, StairSpot> {
+  const bbox = boundsOf(footprint);
+  const spots = new Map<string, StairSpot>();
+  for (const rotation of [0, 90]) {
+    const [w, h] = rotation ? [size[1], size[0]] : size;
+    for (let y = Math.floor(bbox.min[1]); y + h <= bbox.max[1] + 1e-9; y += 0.5)
+      for (let x = Math.floor(bbox.min[0]); x + w <= bbox.max[0] + 1e-9; x += 0.5) {
+        const pos: Point = [x + w / 2, y + h / 2];
+        const room = st.rooms.findIndex((r) => inRegion(pos, r.polygon));
+        if (room < 0) continue;
+        const probe = rectPoly(pos[0], pos[1], w + 2 * STAIR_MARGIN, h + 2 * STAIR_MARGIN);
+        if (!insideArea(probe, st.rooms[room].polygon)) continue;
+        const clear = st.doorCenters.every(
+          (d) =>
+            Math.hypot(
+              Math.max(Math.abs(d[0] - pos[0]) - w / 2, 0),
+              Math.max(Math.abs(d[1] - pos[1]) - h / 2, 0),
+            ) >= STAIR_DOOR_CLEARANCE,
+        );
+        if (!clear) continue;
+        const key = `${pos[0]},${pos[1]},${rotation}`;
+        spots.set(key, { key, pos, rotation, size: [w, h], room });
+      }
+  }
+  return spots;
+}
+
+function pickStairAsset(library: ReadonlyMap<string, unknown>, safeOnly: boolean) {
+  return [...library.entries()]
+    .map(([id, a]) => ({ ...(a as object), id }) as Partial<AssetEntry> & { id: string })
+    .filter(
+      (a) => (a.tags ?? []).includes('stairs') && (!safeOnly || isCommercialSafe(a as AssetEntry)),
+    )
+    .sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+}
+
+const clampFloors = (n: unknown): number => {
+  const v = Math.round(Number(n));
+  return Number.isFinite(v) ? Math.max(0, Math.min(MAX_UPPER_FLOORS, v)) : 0;
+};
+
 export const buildingLayoutGenerator: Generator<BuildingParams, BuildingOutput> = {
   id: 'building-layout',
   scope: 'local',
@@ -503,233 +988,208 @@ export const buildingLayoutGenerator: Generator<BuildingParams, BuildingOutput> 
         labelKey: `generators.building.type.${b}`,
       })),
     },
+    {
+      key: 'upperFloors',
+      labelKey: 'generators.building.upperFloors',
+      type: 'number',
+      min: 0,
+      max: MAX_UPPER_FLOORS,
+      step: 1,
+    },
+    { key: 'cellar', labelKey: 'generators.building.cellar', type: 'boolean' },
   ],
-  defaults: { buildingType: 'house', commercialSafeOnly: false },
+  defaults: { buildingType: 'house', commercialSafeOnly: false, upperFloors: 0, cellar: false },
   run(ctx) {
     const { area, rng, params, map } = ctx;
     if (!area) throw new Error(t('generators.error.noArea'));
-    const def = buildingTypes[params.buildingType];
+    const type = buildingTypes[params.buildingType];
     const warnings: string[] = [];
     const footprint = ccw(area.polygon.map((p): Point => [p[0], p[1]]));
-    const total = polygonArea(footprint);
+    const upper = clampFloors(params.upperFloors);
+    const cellar = !!params.cellar;
 
-    // Rooms: retry the random partition a few times and keep the best one.
-    let best: { p: Partition; bad: number } | null = null;
-    for (let attempt = 0; attempt < 40 && (!best || best.bad > 0); attempt++) {
-      const slots = chooseSlots(def, total, rng, attempt === 0 ? warnings : []);
-      const p = partition([footprint], orderSlots(slots, def, rng), rng);
-      if (!p) continue;
-      const bad = violations(p.parts, footprint, def.entrance);
-      if (!best || bad < best.bad) best = { p, bad };
-    }
-    if (!best) throw new Error(t('generators.building.noPartition'));
-    if (best.bad > 0) warnings.push(t('generators.building.partitionPoor'));
-    const { parts, chords } = best.p;
-
-    const rooms: BuildingRoom[] = parts.map((p, i) => ({
-      id: `room-${i + 1}`,
-      type: p.slot.type,
-      polygon: p.poly,
-      area: polygonArea(p.poly),
-      entrance: false,
-    }));
-    const entranceIdx = rooms
-      .map((r, i) => ({
-        i,
-        type: r.type,
-        ext: Math.max(0, ...exteriorStretches(r.polygon, footprint).map((e) => e.len)),
-      }))
-      .filter((x) => x.type === def.entrance)
-      .sort((a, b) => b.ext - a.ext)[0].i;
-    rooms[entranceIdx].entrance = true;
-
-    // Walls: the outer wall follows the footprint, one open wall per cut.
-    const walls: PlainWall[] = [
-      { key: 'outer', points: footprint, closed: true, thickness: OUTER_THICKNESS },
-      ...chords.map(([a, b], i): PlainWall => ({
-        key: `cut-${i}`,
-        points: [a, b],
-        closed: false,
-        thickness: INNER_THICKNESS,
-      })),
-    ];
-    const openings: PlainOpening[] = [];
-
-    // Entrance door on the entrance room's longest exterior stretch.
-    const front = exteriorStretches(rooms[entranceIdx].polygon, footprint).sort(
-      (a, b) => b.len - a.len,
-    )[0];
-    if (front && front.len >= MIN_DOOR_LENGTH)
-      openings.push({
-        wallKey: 'outer',
-        segment: front.segment,
-        t: (front.t0 + front.t1) / 2,
-        width: DOOR_WIDTH,
-        kind: 'door',
-      });
-    else warnings.push(t('generators.building.noEntranceDoor'));
-
-    // Interior doors: a spanning tree from the entrance (preferred pairs first), then the
-    // other preferred pairs.
-    const likes = (a: string, b: string) =>
-      def.adjacency.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-    interface Link {
-      a: number;
-      b: number;
-      o: Overlap;
-      /** Where the door goes: a point on the shared edge with room to walk on both sides. */
-      at: Point;
-      w: number;
-      preferred: boolean;
-    }
-    const links: Link[] = [];
-    for (let i = 0; i < rooms.length; i++)
-      for (let j = i + 1; j < rooms.length; j++) {
-        const o = sharedEdge(rooms[i].polygon, rooms[j].polygon);
-        if (!o || o.len < MIN_DOOR_LENGTH) continue;
-        const at = doorSpot(o, rooms[i].polygon, rooms[j].polygon);
-        if (!at) continue;
-        const preferred = likes(rooms[i].type, rooms[j].type);
-        links.push({ a: i, b: j, o, at, preferred, w: o.len + (preferred ? 100 : 0) + rng.next() });
-      }
-    const reached = new Set<number>([entranceIdx]);
-    const used = new Set<Link>();
-    for (;;) {
-      const next = links
-        .filter((l) => !used.has(l) && reached.has(l.a) !== reached.has(l.b))
-        .sort((x, y) => y.w - x.w)[0];
-      if (!next) break;
-      used.add(next);
-      reached.add(next.a);
-      reached.add(next.b);
-    }
-    for (const l of links) if (l.preferred) used.add(l);
-    const placed: Link[] = [];
-    for (const l of used) {
-      const mid = l.at;
-      const along = (a: Point, b: Point) =>
-        ((mid[0] - a[0]) * (b[0] - a[0]) + (mid[1] - a[1]) * (b[1] - a[1])) /
-        ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
-      const k = chords.findIndex(([a, b]) => {
-        const u = along(a, b);
-        return (
-          u > 0 &&
-          u < 1 &&
-          near(a[0] + (b[0] - a[0]) * u, mid[0], 1e-5) &&
-          near(a[1] + (b[1] - a[1]) * u, mid[1], 1e-5)
-        );
-      });
-      if (k < 0) continue;
-      placed.push(l);
-      openings.push({
-        wallKey: `cut-${k}`,
-        segment: 0,
-        t: along(chords[k][0], chords[k][1]),
-        width: DOOR_WIDTH,
-        kind: 'door',
-      });
-    }
-
-    const walkable = new Set<number>([entranceIdx]);
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const l of placed)
-        if (walkable.has(l.a) !== walkable.has(l.b)) {
-          walkable.add(l.a).add(l.b);
-          grew = true;
-        }
-    }
-    if (walkable.size < rooms.length) warnings.push(t('generators.building.unreachable'));
-
-    // Windows: the middle of every other exterior stretch of 2 cells or more.
-    rooms.forEach((r, i) => {
-      for (const e of exteriorStretches(r.polygon, footprint)) {
-        if (e.len < 2) continue;
-        if (i === entranceIdx && e.segment === front?.segment && e.t0 === front.t0) continue;
-        openings.push({
-          wallKey: 'outer',
-          segment: e.segment,
-          t: (e.t0 + e.t1) / 2,
-          width: DOOR_WIDTH,
-          kind: 'window',
-        });
-      }
-    });
-
-    // Furnish each room from the walls just made (as a temporary level), so doors and wall
-    // thickness are the real ones.
-    const idOf = (key: string) => `gen-${key}`;
-    const tmpWalls: Wall[] = walls.map((w) => ({
-      id: idOf(w.key),
-      points: w.points.map((p): [number, number] => [p[0], p[1]]),
-      closed: w.closed,
-      thickness: w.thickness ?? INNER_THICKNESS,
-      style: 'solid',
-      visibility: 'player',
-    }));
-    const tmpOpenings: Opening[] = openings.map((o, i) => ({
-      id: `gen-opening-${i}`,
-      wallId: idOf(o.wallKey),
-      segment: o.segment,
-      t: o.t,
-      width: o.width,
-      kind: o.kind,
-      visibility: 'player',
-    }));
-    const tmpLevel: Level = {
-      id: 'gen-building',
-      name: 'building',
-      layers: [
-        {
-          id: 'gen-walls',
-          name: 'walls',
-          type: 'walls',
-          base: false,
-          visible: true,
-          visibility: 'player',
-          walls: tmpWalls,
-          openings: tmpOpenings,
-        },
-      ],
-    };
-    const furnishMap = { ...map, levels: [...map.levels, tmpLevel] };
-    const objects: NonNullable<PlainOutput['objects']> = [];
-    for (const r of rooms) {
-      if (!(r.type in roomTypes)) continue;
-      let roomArea: Area;
-      try {
-        roomArea = selectRoom(tmpLevel, map.grid, interiorPoint(r.polygon));
-      } catch {
-        roomArea = polygonAreaFrom(r.polygon, map.grid);
-      }
-      const out = furnishRoomGenerator.run({
-        ...ctx,
-        rng: rng.fork(`furnish-${r.id}`),
-        map: furnishMap,
-        area: roomArea,
-        params: {
-          roomType: r.type as never,
-          commercialSafeOnly: params.commercialSafeOnly,
-        },
-      });
-      objects.push(...(out.objects ?? []));
-      warnings.push(...out.warnings);
-    }
+    const ground = layoutStructure(
+      footprint,
+      type,
+      rng,
+      { exterior: true, windows: true },
+      warnings,
+    );
 
     // Floor cells exist only where the map has a grid.
     let floor: PlainOutput['floor'];
     if (map.grid.type === 'none') warnings.push(t('generators.building.noGrid'));
     else floor = { cells: area.cells, fill: pickFloorFill(ctx.library) };
 
-    return { walls, openings, objects, ...(floor ? { floor } : {}), rooms, warnings };
+    // Extra levels, bottom to top, all on the ground floor's footprint.
+    const extras: { key: string; name: string; program: LevelProgram; windows: boolean }[] = [];
+    if (cellar)
+      extras.push({
+        key: CELLAR_KEY,
+        name: t('generators.building.level.cellar'),
+        program: type.cellar,
+        windows: false,
+      });
+    for (let n = 1; n <= upper; n++)
+      extras.push({
+        key: upperKey(n),
+        name: t('generators.building.level.upper', { n }),
+        program: type.upper,
+        windows: true,
+      });
+
+    if (!extras.length) {
+      const objects = furnishStructure(ground, ctx, rng, ctx.occupancy);
+      warnings.push(...ground.warnings);
+      return {
+        walls: ground.walls,
+        openings: ground.openings,
+        objects,
+        ...(floor ? { floor } : {}),
+        rooms: ground.rooms,
+        warnings,
+        extraLevels: [],
+        stairMarkers: [],
+      };
+    }
+
+    // One stairwell for all levels: the same spot inside a single room on every level. The
+    // ground floor is fixed; the other levels are re-rolled until a common spot exists.
+    const asset = pickStairAsset(ctx.library, params.commercialSafeOnly);
+    if (!asset) {
+      warnings.push(t('generators.building.noStairsAsset'));
+      console.warn(t('generators.building.noStairsAsset'));
+    }
+    const size: Point = asset?.footprint
+      ? [asset.footprint[0], asset.footprint[1]]
+      : DEFAULT_STAIR_SIZE;
+    const groundSpots = stairSpots(ground, size, footprint);
+    let structures: LevelStructure[] = [];
+    let spotMaps: Map<string, StairSpot>[] = [];
+    let keys: string[] = [];
+    for (let attempt = 0; attempt < STAIR_ATTEMPTS; attempt++) {
+      structures = extras.map((e) =>
+        layoutStructure(
+          footprint,
+          e.program,
+          rng.fork(`${e.key}-${attempt}`),
+          { exterior: false, windows: e.windows },
+          [],
+        ),
+      );
+      spotMaps = structures.map((s) => stairSpots(s, size, footprint));
+      keys = [...groundSpots.keys()].filter((k) => spotMaps.every((m) => m.has(k)));
+      if (keys.length) break;
+    }
+    let spot: StairSpot | undefined;
+    if (keys.length) {
+      // Prefer the room a stair belongs in on each level (entrance, hall, storage), then whole
+      // cells.
+      const prefers = (s: LevelStructure, room: number) =>
+        s.rooms[room].type === s.program.entrance;
+      let top = -1;
+      for (const k of keys) {
+        const g = groundSpots.get(k)!;
+        let score =
+          Number.isInteger(g.pos[0] - g.size[0] / 2) && Number.isInteger(g.pos[1] - g.size[1] / 2)
+            ? 1
+            : 0;
+        if (prefers(ground, g.room)) score += 10;
+        structures.forEach((st, j) => {
+          if (prefers(st, spotMaps[j].get(k)!.room)) score += 10;
+        });
+        if (score > top) {
+          top = score;
+          spot = g;
+        }
+      }
+    } else {
+      warnings.push(t('generators.building.stairsNoFit'));
+      spot = [...groundSpots.values()][0];
+    }
+
+    const stairwell: Stairwell | undefined = spot && {
+      pos: spot.pos,
+      rotation: spot.rotation,
+      size: spot.size,
+      polygon: rectPoly(spot.pos[0], spot.pos[1], spot.size[0], spot.size[1]),
+      ...(asset ? { assetId: asset.id } : {}),
+    };
+    const stairObjects: PlainObject[] = stairwell?.assetId
+      ? [{ assetId: stairwell.assetId, pos: stairwell.pos, rotation: stairwell.rotation }]
+      : [];
+    const reserve = (o: Occupancy): Occupancy => {
+      if (stairwell) o.add(stairwell.polygon);
+      return o;
+    };
+    const markStairs = (st: LevelStructure) => {
+      if (!stairwell) return;
+      const r = st.rooms.findIndex((room) => inRegion(stairwell.pos, room.polygon));
+      if (r >= 0) st.rooms[r].stairs = true;
+    };
+
+    const groundObjects = [
+      ...stairObjects,
+      ...furnishStructure(ground, ctx, rng, reserve(ctx.occupancy)),
+    ];
+    markStairs(ground);
+    warnings.push(...ground.warnings);
+    const extraLevels: BuildingLevelOutput[] = extras.map((e, i) => {
+      const st = structures[i];
+      const objects = furnishStructure(
+        st,
+        ctx,
+        rng.fork(`level-${e.key}`),
+        reserve(createOccupancy()),
+      );
+      markStairs(st);
+      warnings.push(...st.warnings);
+      return {
+        key: e.key,
+        name: e.name,
+        walls: st.walls,
+        openings: st.openings,
+        objects: [...stairObjects, ...objects],
+        ...(floor ? { floor } : {}),
+        rooms: st.rooms,
+      };
+    });
+
+    // Markers: on every level one linking up and one linking down (where there is a level).
+    const order = extras.map((e) => e.key);
+    order.splice(cellar ? 1 : 0, 0, GROUND_KEY);
+    const stairMarkers: StairMarkerSpec[] = [];
+    if (stairwell) {
+      const long: Point = stairwell.size[0] >= stairwell.size[1] ? [1, 0] : [0, 1];
+      order.forEach((levelKey, i) => {
+        const links: [string, string][] = [];
+        if (i + 1 < order.length) links.push([order[i + 1], t('generators.building.stairsUp')]);
+        if (i > 0) links.push([order[i - 1], t('generators.building.stairsDown')]);
+        links.forEach(([targetKey, label], j) => {
+          const off = links.length === 1 ? 0 : (j === 0 ? -1 : 1) * STAIR_MARKER_OFFSET;
+          stairMarkers.push({
+            levelKey,
+            targetKey,
+            label,
+            pos: [stairwell.pos[0] + long[0] * off, stairwell.pos[1] + long[1] * off],
+          });
+        });
+      });
+    }
+
+    return {
+      walls: ground.walls,
+      openings: ground.openings,
+      objects: groundObjects,
+      ...(floor ? { floor } : {}),
+      rooms: ground.rooms,
+      warnings,
+      extraLevels,
+      ...(stairwell ? { stairwell } : {}),
+      stairMarkers,
+    };
   },
-  toCommand: (out, target) =>
-    plainDataCommand(target, {
-      walls: out.walls,
-      openings: out.openings,
-      objects: out.objects,
-      floor: out.floor,
-    }),
+  toCommand: (out, target) => buildingCommand(out, target),
   preview: (out, target) =>
     plainPreviewLayers(target.doc, {
       walls: out.walls,

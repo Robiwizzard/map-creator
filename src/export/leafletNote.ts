@@ -8,7 +8,7 @@ import {
 } from './pngScene';
 import { t } from '../i18n';
 import { ProjectError } from '../model/projectIO';
-import { filterForPlayer, parseTarget } from '../model/visibility';
+import { filterForPlayer, markersOnLevel, parseTarget } from '../model/visibility';
 import type { AssetLibrary, LibraryAsset } from '../assets/library';
 import type { ProjectStore } from '../model/projectStore';
 import type { MapDoc, Marker, Project } from '../model/types';
@@ -34,6 +34,8 @@ export const noteImageName = (mapId: string, levelId?: string): string =>
 export interface NoteLevel {
   /** Heading for multi-level maps; undefined when the map has a single block. */
   heading?: string;
+  /** Level whose markers this block shows (unpinned markers show on every level). */
+  levelId?: string;
   blockId: string;
   imageName: string;
   width: number;
@@ -88,7 +90,8 @@ function levelBlock(project: Project, player: MapDoc, lv: NoteLevel): string {
     `unit: ${yamlText(grid.unit, 'cell')}`,
     `scale: ${Number((grid.size / lv.pxPerCell).toPrecision(4))}`,
   ];
-  for (const m of player.markers) lines.push(markerLine(project, m, lv));
+  for (const m of markersOnLevel(player.markers, lv.levelId))
+    lines.push(markerLine(project, m, lv));
   lines.push('```');
   return lines.join('\n');
 }
@@ -175,6 +178,7 @@ export async function exportLeafletNote(opts: LeafletExportOptions): Promise<str
     const { width, height } = imageSize(scene.bounds, pxPerCell);
     levels.push({
       heading: levelId ? map.levels.find((l) => l.id === levelId)?.name : undefined,
+      levelId: levelId ?? map.levels[0]?.id,
       blockId: imageName.replace(/\.png$/, ''),
       imageName,
       width,

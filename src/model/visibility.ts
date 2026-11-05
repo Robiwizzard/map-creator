@@ -32,6 +32,11 @@ export function filterMarkersForPlayer(markers: Marker[], layers: Layer[]): Mark
   return markers.filter(isPlayer);
 }
 
+/** Markers shown on a level: those without a `levelId` and those pinned to this level. */
+export function markersOnLevel(markers: Marker[], levelId: string | undefined): Marker[] {
+  return markers.filter((m) => !m.levelId || m.levelId === levelId);
+}
+
 /**
  * The player's copy of a map (the input is not modified). All exports and the View-mode
  * Player toggle go through this.

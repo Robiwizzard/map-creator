@@ -152,10 +152,14 @@ export interface GmNote {
   visibility: 'gm';
 }
 
-/** A map-level marker. `target` is a map id, "mapId#levelId", or null; `note` is "[[Title]]". */
+/**
+ * A map marker. `target` is a map id, "mapId#levelId", or null; `note` is "[[Title]]".
+ * Without `levelId` it shows on every level; with it, only on that level.
+ */
 export interface Marker {
   id: string;
   pos: [number, number];
+  levelId?: string;
   label?: string;
   icon?: string;
   target?: string | null;
