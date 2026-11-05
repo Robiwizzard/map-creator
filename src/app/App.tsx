@@ -33,6 +33,13 @@ import {
   type Area,
 } from '../generators/area';
 import { listGenerators } from '../generators/framework';
+import {
+  cancelLazy,
+  finalizeLazy,
+  isLazyMarker,
+  openLazyMarker,
+  type PendingLazy,
+} from '../generators/lazyMarker';
 import '../generators/battlemap/furnishRoom';
 import '../generators/battlemap/buildingLayout';
 import '../generators/battlemap/outdoorScatter';
@@ -176,6 +183,7 @@ export function App() {
   const [selection, setSelection] = useState<Selection>([]);
   const [lightPlacing, setLightPlacing] = useState(false);
   const [previewLayers, setPreviewLayers] = useState<Layer[]>([]);
+  const [pendingLazy, setPendingLazy] = useState<PendingLazy | null>(null);
   const [markerMode, setMarkerMode] = useState<MarkerMode>('off');
   const [areaMode, setAreaMode] = useState<AreaPanelMode>('off');
   const [area, setArea] = useState<Area | null>(null);
@@ -195,6 +203,7 @@ export function App() {
       return { session, path, autosaver: new Autosaver(session) };
     });
     setActiveId(session.project.rootMap);
+    setPendingLazy(null);
     setLastPath(path);
     setMessage(null);
   }, []);
@@ -337,6 +346,10 @@ export function App() {
   const levelLayers = level?.layers;
   const markersHidden = levelLayers?.some((l) => l.type === 'markers' && l.visible === false);
   const docMarkers = activeDoc?.markers;
+  const pendingHere =
+    pendingLazy !== null &&
+    activeDoc?.id === pendingLazy.mapId &&
+    !!opened?.session.maps.has(pendingLazy.mapId);
   const asPlayer = viewMode && playerView;
   const docLevels = activeDoc?.levels;
   const visibleMarkers = useMemo(() => {
@@ -569,6 +582,22 @@ export function App() {
     });
   };
   const onOpenMarker = (id: string) => {
+    const marker = activeDoc?.markers.find((m) => m.id === id);
+    if (activeId && marker && isLazyMarker(marker)) {
+      const parentId = activeId;
+      void run(async (s) => {
+        const r = await openLazyMarker(s, parentId, id, {
+          library: generatorLibrary,
+          commercialSafeOnly,
+          // View mode keeps the result; Edit mode previews it for re-roll / accept / cancel.
+          accept: viewMode,
+        });
+        if (!r) return;
+        if (r.pending) setPendingLazy(r.pending);
+        setActiveId(r.mapId);
+      });
+      return;
+    }
     const raw = activeDoc?.markers.find((m) => m.id === id)?.target;
     const target = targetMapId(raw);
     if (target && opened?.session.project.maps.some((m) => m.id === target)) {
@@ -1058,9 +1087,30 @@ export function App() {
                 levelId={levelId}
                 library={generatorLibrary}
                 commercialSafeOnly={commercialSafeOnly}
-                area={area}
+                area={pendingHere ? pendingLazy.plan.area : area}
+                pending={
+                  pendingHere
+                    ? {
+                        generatorId: pendingLazy.plan.generator.id,
+                        params: pendingLazy.plan.params,
+                        onCancel: () => {
+                          const pl = pendingLazy;
+                          setPendingLazy(null);
+                          void run(async (s) => {
+                            const clean = await cancelLazy(s, pl);
+                            if (!clean) setMessage(t('lazy.cancel.deleted'));
+                            setActiveId(pl.parentId);
+                          });
+                        },
+                      }
+                    : undefined
+                }
                 onPreview={setPreviewLayers}
-                onAccepted={() => void run((s) => s.save())}
+                onAccepted={() => {
+                  const pl = pendingHere ? pendingLazy : null;
+                  setPendingLazy(null);
+                  void run((s) => (pl ? finalizeLazy(s, pl.parentId, pl.markerId) : s.save()));
+                }}
                 onError={fail}
               />
             )}

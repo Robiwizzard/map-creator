@@ -5,7 +5,7 @@ import { isCommercialSafe } from '../../assets/browse';
 import type { AssetEntry } from '../../assets/manifest';
 import { composeCommands, type Command } from '../../model/commands';
 import type { ObjectAsset } from '../../model/objects';
-import type { FloorFill, Marker } from '../../model/types';
+import type { FloorFill, LazySpec, Marker } from '../../model/types';
 import { rectArea } from '../area';
 import {
   plainDataCommand,
@@ -54,7 +54,7 @@ export interface VillageFloor {
 export interface VillageMarker {
   pos: Point;
   label: string;
-  lazy: { generator: 'building'; type: string; footprint: [number, number][] };
+  lazy: LazySpec;
 }
 
 export interface VillageOutput {
@@ -372,7 +372,7 @@ export const villageLayoutGenerator: Generator<VillageParams, VillageOutput> = {
           ]),
         );
         houses.push({ type: item.type, footprint, plot, center });
-        const lazy = { generator: 'building' as const, type: item.type, footprint };
+        const lazy: LazySpec = { generator: 'building', params: { type: item.type, footprint } };
         markers.push({ pos: center, label: item.type, lazy });
         if (item.asset) {
           const building = { type: item.type, footprint };

@@ -16,3 +16,5 @@ When a parent map is edited in the area linked to a child map, the child is flag
 ## Notes
 - Spec: §1 Generators ("children never auto-change"), §2.3 `parentChangedAt` ("set when the parent changes later (badge only)"), Phase 4 "Parent-changed badge".
 - See the README open question: the spec does not define "linked area". The default above is the ticket author's choice.
+
+- Carry-over from ticket 35 review (src/generators/lazyMarker.ts): after undoing then redoing an accepted lazy create, the marker can have both `target` and `lazy`, and an Edit-mode click previews a second building on top. In the `linked` branch of `openLazyMarker`, if the child already has `areaRuns`, call `finalizeLazy` and open it without pending (as View mode does). Also hide or lock the generator dropdown in GeneratorPanel while a lazy map is pending.

@@ -140,8 +140,7 @@ describe('village layout', () => {
           expect(m.label).toBe(out.houses[i].type);
           expect(m.lazy).toEqual({
             generator: 'building',
-            type: out.houses[i].type,
-            footprint: out.houses[i].footprint,
+            params: { type: out.houses[i].type, footprint: out.houses[i].footprint },
           });
         });
       }
@@ -237,7 +236,7 @@ describe('village layout', () => {
       expect(m.visibility).toBe('player');
       expect(m.target).toBeNull();
       expect(m.lazy?.generator).toBe('building');
-      expect(m.label).toBe(m.lazy?.type);
+      expect(m.label).toBe(m.lazy?.params.type);
       expect(m.levelId).toBe(ctx.levelId);
     }
     await ctx.s.save();

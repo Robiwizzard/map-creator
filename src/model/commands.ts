@@ -26,6 +26,10 @@ export class History {
   get canUndo(): boolean {
     return this.undoStack.length > 0;
   }
+  /** The newest undo entry, if any. */
+  get last(): Command | undefined {
+    return this.undoStack[this.undoStack.length - 1];
+  }
   get canRedo(): boolean {
     return this.redoStack.length > 0;
   }
@@ -36,6 +40,18 @@ export class History {
     this.undoStack.push(cmd);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
+  }
+
+  /**
+   * Take `cmd` out of the history (wherever it is) and undo it, leaving no undo or redo entry.
+   * For a step that was only provisional (a cancelled preview). Returns false when not found.
+   */
+  discard(cmd: Command): boolean {
+    const i = this.undoStack.indexOf(cmd);
+    if (i < 0) return false;
+    this.undoStack.splice(i, 1);
+    cmd.undo();
+    return true;
   }
 
   undo(): Command | undefined {

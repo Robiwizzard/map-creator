@@ -1191,7 +1191,7 @@ export function MapCanvas({
             hit?.kind === 'marker'
               ? latest.current.markers?.find((m) => m.id === hit.id)
               : undefined;
-          if (mk?.target) {
+          if (mk?.target || mk?.lazy) {
             latest.current.onOpenMarker?.(mk.id);
             return;
           }
@@ -1367,7 +1367,10 @@ export function MapCanvas({
         }
         // Edit mode: double-click a linked marker to open its target map.
         const hit = hitTest(pointerCell(e as PointerEvent), hitData());
-        if (hit?.kind === 'marker' && cur.markers?.find((m) => m.id === hit.id)?.target)
+        if (
+          hit?.kind === 'marker' &&
+          cur.markers?.find((m) => m.id === hit.id && (m.target || m.lazy))
+        )
           cur.onOpenMarker?.(hit.id);
         else finishWall();
       };

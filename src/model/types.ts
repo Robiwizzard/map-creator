@@ -160,14 +160,20 @@ export interface GmNote {
   visibility: 'gm';
 }
 
+/** What to generate when the marker is first opened. `building`: `{ type, footprint }`. */
+export interface LazySpec {
+  generator: string;
+  params: Record<string, unknown>;
+}
+
 /**
  * A map marker. `target` is a map id, "mapId#levelId", or null; `note` is "[[Title]]".
  * Without `levelId` it shows on every level; with it, only on that level.
  */
 export interface Marker {
   id: string;
-  /** A building still to be generated (village layout): ticket 35 fills the interior on demand. */
-  lazy?: { generator: 'building'; type: string; footprint: [number, number][] };
+  /** Content still to be generated on the first click (a building interior): see lazyMarker.ts. */
+  lazy?: LazySpec;
   pos: [number, number];
   levelId?: string;
   label?: string;

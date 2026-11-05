@@ -25,6 +25,8 @@ interface Props {
   /** Called after Accept ran the command, so the caller can save. */
   onAccepted: () => void;
   onError: (e: unknown) => void;
+  /** First click on a lazy marker in Edit mode: a fixed generator with its params, previewed at once. */
+  pending?: { generatorId: string; params: object; onCancel: () => void };
 }
 
 function Field(p: {
@@ -89,20 +91,25 @@ function Field(p: {
 
 /** Generator controls from a params schema, with seed, Re-roll, Preview, Accept and Cancel. */
 export function GeneratorPanel(p: Props) {
-  const [genId, setGenId] = useState(p.generators[0]?.id);
+  const [genId, setGenId] = useState(p.pending?.generatorId ?? p.generators[0]?.id);
   const gen = p.generators.find((g) => g.id === genId);
   const [, setRev] = useState(0);
   const bump = () => setRev((n) => n + 1);
   const run = useMemo(
     () =>
       gen
-        ? new GeneratorRun(gen, {
-            session: p.session,
-            doc: p.doc,
-            levelId: p.levelId,
-            library: p.library,
-            area: p.area ?? undefined,
-          })
+        ? new GeneratorRun(
+            gen,
+            {
+              session: p.session,
+              doc: p.doc,
+              levelId: p.levelId,
+              library: p.library,
+              area: p.area ?? undefined,
+            },
+            undefined,
+            p.pending && gen?.id === p.pending.generatorId ? { ...p.pending.params } : undefined,
+          )
         : null,
     // A new run (and seed) per generator, map and level.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -118,6 +125,19 @@ export function GeneratorPanel(p: Props) {
     run.setParams({ ...(run.params as object), commercialSafeOnly: safe } as never);
   const { onPreview } = p;
   useEffect(() => () => onPreview([]), [onPreview, run]);
+  const autoPreview = !!p.pending;
+  useEffect(() => {
+    if (!autoPreview || !run) return;
+    try {
+      run.preview();
+      onPreview(run.previewLayers());
+    } catch (e) {
+      p.onError(e);
+    }
+    bump();
+    // Once per run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run, autoPreview]);
   if (!gen || !run) return null;
 
   const show = () => {
@@ -206,9 +226,20 @@ export function GeneratorPanel(p: Props) {
         >
           {t('generators.accept')}
         </button>
-        <button disabled={!run.output} onClick={cancel}>
-          {t('generators.cancel')}
-        </button>
+        {p.pending ? (
+          <button
+            onClick={() => {
+              cancel();
+              p.pending?.onCancel();
+            }}
+          >
+            {t('lazy.cancel')}
+          </button>
+        ) : (
+          <button disabled={!run.output} onClick={cancel}>
+            {t('generators.cancel')}
+          </button>
+        )}
       </div>
     </fieldset>
   );
