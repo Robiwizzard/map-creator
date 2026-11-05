@@ -1,19 +1,19 @@
 # 02: Project folder create / open / save
 
-Status: todo
+Status: done
 Depends on: 01
 
 ## Goal
 The user can create a project folder, close the app, reopen the project and see the same (empty) root map.
 
 ## Acceptance criteria
-- [ ] The "New project" command asks for a folder and a name, then writes `project.json`, `maps/world.json`, and empty `assets/`, `exports/` and `snapshots/` folders that match the §2.2 layout.
-- [ ] The "Open project" command loads `project.json` and the root map, then shows the root map in the canvas (empty, with the map name in the title bar).
-- [ ] The "Save" command (Ctrl+S) writes the project and every dirty map file. Formatted JSON, stable key order.
-- [ ] The app remembers the last opened project and offers it on start.
-- [ ] TypeScript types for `Project`, `MapRef`, `MapDoc`, `Grid`, `Level`, `Layer`, `Marker`, `Visibility` live in `src/model/` and follow §2.3.
-- [ ] Project/map I/O goes through a `ProjectStore` interface with a Tauri implementation and an in-memory implementation. A Vitest round-trip test (create → save → load) passes against the in-memory store and yields deep-equal data.
-- [ ] Loading a file with an unknown or higher `version` gives a clear error message (from i18n) instead of crashing.
+- [x] The "New project" command asks for a folder and a name, then writes `project.json`, `maps/world.json`, and empty `assets/`, `exports/` and `snapshots/` folders that match the §2.2 layout.
+- [x] The "Open project" command loads `project.json` and the root map, then shows the root map in the canvas (empty, with the map name in the title bar).
+- [x] The "Save" command (Ctrl+S) writes the project and every dirty map file. Formatted JSON, stable key order.
+- [x] The app remembers the last opened project and offers it on start.
+- [x] TypeScript types for `Project`, `MapRef`, `MapDoc`, `Grid`, `Level`, `Layer`, `Marker`, `Visibility` live in `src/model/` and follow §2.3.
+- [x] Project/map I/O goes through a `ProjectStore` interface with a Tauri implementation and an in-memory implementation. A Vitest round-trip test (create → save → load) passes against the in-memory store and yields deep-equal data.
+- [x] Loading a file with an unknown or higher `version` gives a clear error message (from i18n) instead of crashing.
 
 ## Notes
 - Spec: §2.2 Project folder, §2.3 Core data model, Phase 0 "Done when".

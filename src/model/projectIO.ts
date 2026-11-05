@@ -1,0 +1,155 @@
+import { t } from '../i18n';
+import type { ProjectStore } from './projectStore';
+import { PROJECT_VERSION, type Grid, type MapDoc, type MapRef, type Project } from './types';
+
+export const PROJECT_FILE = 'project.json';
+export const ROOT_MAP_ID = 'world';
+export const PROJECT_DIRS = ['maps', 'assets', 'exports', 'snapshots'];
+export const DEFAULT_GRID: Grid = { type: 'square', size: 5, unit: 'ft' };
+
+/** Error whose message is already a localized, user-facing string. */
+export class ProjectError extends Error {}
+
+const FIRST_KEYS = ['version', 'id', 'kind', 'name'];
+
+function order(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(order);
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj).sort((a, b) => {
+      const ia = FIRST_KEYS.indexOf(a);
+      const ib = FIRST_KEYS.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    const out: Record<string, unknown> = {};
+    for (const k of keys) if (obj[k] !== undefined) out[k] = order(obj[k]);
+    return out;
+  }
+  return value;
+}
+
+/** Formatted JSON with a stable key order. */
+export function serialize(value: unknown): string {
+  return JSON.stringify(order(value), null, 2) + '\n';
+}
+
+export function mapFileFor(kind: string, id: string): string {
+  return id === ROOT_MAP_ID ? 'maps/world.json' : `maps/${kind}-${id}.json`;
+}
+
+async function readJson(store: ProjectStore, file: string): Promise<Record<string, unknown>> {
+  let raw: string;
+  try {
+    raw = await store.readText(file);
+  } catch {
+    throw new ProjectError(t('project.error.missingFile', { file }));
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new ProjectError(t('project.error.invalidJson', { file }));
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new ProjectError(t('project.error.invalidJson', { file }));
+  }
+  const version = (data as { version?: unknown }).version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    throw new ProjectError(t('project.error.unknownVersion', { file }));
+  }
+  if (version > PROJECT_VERSION) {
+    throw new ProjectError(
+      t('project.error.newerVersion', { file, version, supported: PROJECT_VERSION }),
+    );
+  }
+  return data as Record<string, unknown>;
+}
+
+export function newMapDoc(ref: Pick<MapRef, 'id' | 'kind' | 'name'>, grid: Grid): MapDoc {
+  return {
+    version: PROJECT_VERSION,
+    id: ref.id,
+    kind: ref.kind,
+    name: ref.name,
+    parentChangedAt: null,
+    grid: { ...grid },
+    levels: [{ id: 'ground', name: 'Ground', layers: [] }],
+    markers: [],
+  };
+}
+
+/** An open project: the project file plus loaded maps, and which maps need saving. */
+export class ProjectSession {
+  readonly dirty = new Set<string>();
+
+  constructor(
+    readonly store: ProjectStore,
+    public project: Project,
+    readonly maps: Map<string, MapDoc>,
+  ) {}
+
+  get rootMap(): MapDoc {
+    const doc = this.maps.get(this.project.rootMap);
+    if (!doc) {
+      throw new ProjectError(t('project.error.missingFile', { file: this.project.rootMap }));
+    }
+    return doc;
+  }
+
+  markDirty(mapId: string): void {
+    this.dirty.add(mapId);
+  }
+
+  /** Write project.json and every dirty map file. */
+  async save(): Promise<void> {
+    await this.store.writeText(PROJECT_FILE, serialize(this.project));
+    for (const id of [...this.dirty]) {
+      const ref = this.project.maps.find((m) => m.id === id);
+      const doc = this.maps.get(id);
+      if (!ref || !doc) continue;
+      await this.store.writeText(ref.file, serialize(doc));
+      this.dirty.delete(id);
+    }
+  }
+}
+
+/** Create a new project in the store's folder: project.json, maps/world.json, empty dirs. */
+export async function createProject(store: ProjectStore, name: string): Promise<ProjectSession> {
+  if (await store.exists(PROJECT_FILE)) {
+    throw new ProjectError(t('project.error.alreadyExists'));
+  }
+  for (const dir of PROJECT_DIRS) await store.mkdir(dir);
+  const ref: MapRef = {
+    id: ROOT_MAP_ID,
+    kind: 'world',
+    file: mapFileFor('world', ROOT_MAP_ID),
+    name,
+  };
+  const project: Project = {
+    version: PROJECT_VERSION,
+    name,
+    rootMap: ROOT_MAP_ID,
+    maps: [ref],
+    grid: { ...DEFAULT_GRID },
+  };
+  const session = new ProjectSession(
+    store,
+    project,
+    new Map([[ref.id, newMapDoc(ref, project.grid)]]),
+  );
+  session.markDirty(ref.id);
+  await session.save();
+  return session;
+}
+
+/** Load project.json and the root map. Other maps load on demand (later tickets). */
+export async function openProject(store: ProjectStore): Promise<ProjectSession> {
+  const project = (await readJson(store, PROJECT_FILE)) as unknown as Project;
+  const ref = project.maps?.find((m) => m.id === project.rootMap);
+  if (!ref) {
+    throw new ProjectError(t('project.error.missingFile', { file: String(project.rootMap) }));
+  }
+  const doc = (await readJson(store, ref.file)) as unknown as MapDoc;
+  return new ProjectSession(store, project, new Map([[doc.id, doc]]));
+}

@@ -1,5 +1,19 @@
 {
   "app.title": "Map Creator",
   "app.canvasLabel": "Map canvas",
-  "app.status": "Ready"
+  "app.status": "Ready",
+  "project.new": "New project",
+  "project.open": "Open project",
+  "project.save": "Save",
+  "project.saved": "Saved",
+  "project.nameLabel": "Project name",
+  "project.create": "Create",
+  "project.cancel": "Cancel",
+  "project.reopenLast": "Reopen last project: {path}",
+  "project.titleWithMap": "{map} - {app}",
+  "project.error.missingFile": "Could not read {file}.",
+  "project.error.invalidJson": "{file} is not valid JSON.",
+  "project.error.unknownVersion": "{file} has a missing or unknown version.",
+  "project.error.newerVersion": "{file} has version {version}, but this app supports up to version {supported}. Update Map Creator to open it.",
+  "project.error.alreadyExists": "This folder already contains a project."
 }
