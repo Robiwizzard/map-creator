@@ -7,7 +7,7 @@ import { collectWalls } from '../model/walls';
 import { filterForPlayer } from '../model/visibility';
 import { readImageSize } from '../model/background';
 import type { ProjectStore } from '../model/projectStore';
-import type { Background, Grid, Layer, MapDoc } from '../model/types';
+import type { Background, Grid, Layer, MapDoc, MapKind } from '../model/types';
 import type { LibraryAsset } from '../assets/library';
 
 /** Default export resolution: pixels per grid cell (battlemaps and anything without an image). */
@@ -23,6 +23,8 @@ export function exportFileName(mapId: string, levelId: string | undefined, gm: b
 
 /** What gets drawn: the layers of one level (already filtered for players) plus options. */
 export interface ExportScene {
+  /** Map scale: non-battlemap kinds get the ink & parchment theme. */
+  kind?: MapKind;
   gm: boolean;
   grid: Grid;
   /** Draw the grid overlay (map's "export grid" option on and the grid is not `none`). */
@@ -47,6 +49,7 @@ export function buildExportScene(
   const level = source.levels.find((l) => l.id === levelId) ?? source.levels[0];
   const layers = level?.layers ?? [];
   return {
+    kind: map.kind,
     gm,
     grid: map.grid,
     drawGrid: map.grid.exportGrid === true && map.grid.type !== 'none',

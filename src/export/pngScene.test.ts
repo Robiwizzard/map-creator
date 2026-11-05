@@ -10,6 +10,10 @@ import {
   planTiles,
 } from './pngScene';
 import { collectObjects } from '../model/objects';
+import { Texture, Sprite, Text } from 'pixi.js';
+import { buildMarkers, buildObjects } from '../render/MapCanvas';
+import { INK_THEME, usesInkTheme } from '../render/themes/ink';
+import type { LibraryAsset } from '../assets/library';
 
 const obj = (id: string, visibility: 'gm' | 'player') => ({
   id,
@@ -149,5 +153,39 @@ describe('exportMapPng', () => {
     const store = new MemoryProjectStore();
     await exportMapPng(store, doc(), async () => new Uint8Array([1]));
     expect([...store.binaries.keys()]).toEqual(['exports/tavern.png']);
+  });
+});
+
+describe('export scene ink theme', () => {
+  const symbol = {
+    id: 'a',
+    category: 'symbol',
+    file: 'a.png',
+    variants: [],
+  } as unknown as LibraryAsset;
+  const assets = new Map([['a', symbol]]);
+
+  it('carries the map kind; only non-battlemaps use the theme', () => {
+    const world = buildExportScene({ ...doc(), kind: 'world' }, 'ground', false);
+    expect(world.kind).toBe('world');
+    expect(usesInkTheme(world.kind)).toBe(true);
+    const bm = buildExportScene(doc(), 'ground', false);
+    expect(bm.kind).toBe('battlemap');
+    expect(usesInkTheme(bm.kind)).toBe(false);
+  });
+
+  it('tints symbols and uses the ink label font in a world scene only', () => {
+    const world = buildExportScene({ ...doc(), kind: 'world' }, 'ground', false);
+    const tint = (kind: typeof world.kind) =>
+      (buildObjects(world.layers, assets, () => Texture.WHITE, kind).children[0] as Sprite).tint;
+    expect(tint(world.kind)).toBe(INK_THEME.inkColor);
+    expect(tint('battlemap')).toBe(0xffffff);
+
+    const markers = [{ id: 'm', pos: [0, 0], label: 'Town', visibility: 'player' }] as never;
+    const font = (kind: typeof world.kind) =>
+      (buildMarkers(markers, undefined, kind).children.find((c) => c instanceof Text) as Text).style
+        .fontFamily;
+    expect(font('world')).toBe(INK_THEME.labelFont.family);
+    expect(font('battlemap')).toBe('sans-serif');
   });
 });

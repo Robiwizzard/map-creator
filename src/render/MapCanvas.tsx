@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Application, Container, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
+import {
+  Application,
+  Container,
+  Graphics,
+  Matrix,
+  Sprite,
+  Text,
+  Texture,
+  TilingSprite,
+} from 'pixi.js';
+import { INK_THEME, inkTint, usesInkTheme } from './themes/ink';
 import { t } from '../i18n';
 import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
 import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
@@ -28,7 +38,7 @@ import {
   wallSpans,
 } from '../model/walls';
 import { DEFAULT_VIEWPORT, panBy, screenToCell, zoomAt, type Viewport } from '../editor/viewport';
-import type { Background, Grid, Layer, Marker, Opening, Wall } from '../model/types';
+import type { Background, Grid, Layer, MapKind, Marker, Opening, Wall } from '../model/types';
 import type { ProjectStore } from '../model/projectStore';
 
 export interface WallTool {
@@ -62,6 +72,8 @@ export type TextureGetter = (asset: LibraryAsset, file: string) => Texture | und
 interface Props {
   /** Identifies the map; each map remembers its own pan and zoom. */
   mapId: string;
+  /** Map scale; non-battlemap kinds use the ink & parchment theme. */
+  kind?: MapKind;
   grid: Grid;
   background?: Background;
   store: ProjectStore;
@@ -229,6 +241,7 @@ export function buildObjects(
   layers: Layer[] | undefined,
   assets: Map<string, LibraryAsset> | undefined,
   getTexture: TextureGetter,
+  kind?: MapKind,
 ): Container {
   const root = new Container();
   for (const o of collectObjects(layers)) {
@@ -240,6 +253,8 @@ export function buildObjects(
       const sp = new Sprite(tex);
       sp.anchor.set(0.5);
       sp.scale.set((o.flip.x ? -w : w) / tex.width, (o.flip.y ? -h : h) / tex.height);
+      const tint = asset ? inkTint(kind, asset.category) : undefined;
+      if (tint !== undefined) sp.tint = tint;
       node = sp;
     } else {
       const color = asset ? PLACEHOLDER_LOADING : PLACEHOLDER_MISSING;
@@ -319,11 +334,24 @@ function drawMarkerIcon(g: Graphics, icon: string | undefined, color: number): v
   }
 }
 
-function addLabel(root: Container, text: string, x: number, y: number, gm: boolean): void {
+function addLabel(
+  root: Container,
+  text: string,
+  x: number,
+  y: number,
+  gm: boolean,
+  kind?: MapKind,
+): void {
   if (!text) return;
+  const ink = usesInkTheme(kind);
   const label = new Text({
     text,
-    style: { fontSize: 32, fill: 0x2b2620, fontFamily: 'sans-serif', fontWeight: 'bold' },
+    style: {
+      fontSize: 32,
+      fill: 0x2b2620,
+      fontFamily: ink ? INK_THEME.labelFont.family : 'sans-serif',
+      fontWeight: 'bold',
+    },
   });
   label.scale.set(0.012);
   label.anchor.set(0.5, 0);
@@ -336,23 +364,25 @@ function addLabel(root: Container, text: string, x: number, y: number, gm: boole
 export function buildMarkers(
   markers: Marker[] | undefined,
   layers: Layer[] | undefined,
+  kind?: MapKind,
 ): Container {
   const root = new Container();
+  const inkMap = usesInkTheme(kind);
   for (const m of markers ?? []) {
     const g = new Graphics();
     drawMarkerIcon(g, m.icon, m.target ? 0xd9a441 : 0xc0504d);
     g.position.set(m.pos[0], m.pos[1]);
     if (m.visibility === 'gm') g.alpha = 0.7;
     root.addChild(g);
-    addLabel(root, m.label ?? '', m.pos[0], m.pos[1] + 0.36, m.visibility === 'gm');
+    addLabel(root, m.label ?? '', m.pos[0], m.pos[1] + 0.36, m.visibility === 'gm', kind);
   }
   for (const n of collectNotes(layers)) {
     const note = new Text({
       text: n.text,
       style: {
         fontSize: 28,
-        fill: 0x3a3320,
-        fontFamily: 'sans-serif',
+        fill: inkMap ? INK_THEME.inkColor : 0x3a3320,
+        fontFamily: inkMap ? INK_THEME.labelFont.family : 'sans-serif',
         wordWrap: true,
         wordWrapWidth: 260,
       },
@@ -417,9 +447,13 @@ function drawSelection(
 /** Below this many screen pixels per cell the overlay is skipped (it would be a grey blur). */
 const MIN_GRID_PX = 6;
 
+/** Side of the square covered by the parchment tiles, in grid cells. */
+const PARCHMENT_EXTENT_CELLS = 4000;
+
 /** PixiJS canvas with pan (middle mouse or Space+drag), cursor-centred wheel zoom and the grid overlay. */
 export function MapCanvas({
   mapId,
+  kind,
   grid,
   background,
   store,
@@ -456,6 +490,7 @@ export function MapCanvas({
   const viewports = useRef(new Map<string, Viewport>());
   const latest = useRef({
     mapId,
+    kind,
     grid,
     background,
     layers,
@@ -512,6 +547,7 @@ export function MapCanvas({
       loading.current.delete(key);
       textures.current.set(key, tex);
       rebuildFloor.current();
+      redraw.current();
     })();
     return undefined;
   };
@@ -524,6 +560,7 @@ export function MapCanvas({
   useEffect(() => {
     latest.current = {
       mapId,
+      kind,
       grid,
       background,
       layers,
@@ -560,6 +597,7 @@ export function MapCanvas({
   }, [
     viewMode,
     mapId,
+    kind,
     grid,
     background,
     layers,
@@ -638,6 +676,7 @@ export function MapCanvas({
       const gridGfx = new Graphics();
       const bgSprite = new Sprite();
       const bgPlaceholder = new Graphics();
+      const parchment = new TilingSprite({ texture: Texture.WHITE, width: 0, height: 0 });
       const belowFloor = new Container();
       belowFloor.alpha = 0.3;
       const floor = new Container();
@@ -648,6 +687,7 @@ export function MapCanvas({
       const markersLayer = new Container();
       const selGfx = new Graphics();
       world.addChild(
+        parchment,
         bgPlaceholder,
         bgSprite,
         belowFloor,
@@ -677,11 +717,13 @@ export function MapCanvas({
         belowFloor.addChild(...buildFloor(latest.current.belowLayers, g, as, tex));
         floor.addChild(...buildFloor(latest.current.layers, g, as, tex));
         objectsLayer.removeChildren().forEach((c) => c.destroy());
-        objectsLayer.addChild(buildObjects(latest.current.layers, as, tex));
+        objectsLayer.addChild(buildObjects(latest.current.layers, as, tex, latest.current.kind));
         lightsLayer.removeChildren().forEach((c) => c.destroy());
         lightsLayer.addChild(buildLights(latest.current.layers));
         markersLayer.removeChildren().forEach((c) => c.destroy());
-        markersLayer.addChild(buildMarkers(latest.current.markers, latest.current.layers));
+        markersLayer.addChild(
+          buildMarkers(latest.current.markers, latest.current.layers, latest.current.kind),
+        );
         redrawSelection();
         walls.removeChildren().forEach((c) => c.destroy());
         walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId));
@@ -708,6 +750,20 @@ export function MapCanvas({
         setScale(vp.scale);
         const bg = latest.current.background;
         const tex = texture.current;
+        // Ink & parchment maps show the parchment texture when no image background is set.
+        const ink = usesInkTheme(latest.current.kind) && !bg;
+        parchment.visible = ink;
+        if (ink) {
+          const pa = latest.current.assets?.get(INK_THEME.parchmentAssetId);
+          const ptex = pa ? getTexture.current(pa, pa.file) : undefined;
+          const half = PARCHMENT_EXTENT_CELLS / 2;
+          parchment.texture = ptex ?? Texture.WHITE;
+          parchment.tint = ptex ? 0xffffff : INK_THEME.parchmentColor;
+          parchment.position.set(-half, -half);
+          parchment.width = parchment.height = PARCHMENT_EXTENT_CELLS;
+          const k = ptex ? INK_THEME.parchmentTileCells / ptex.width : 1;
+          parchment.tileScale.set(k, k);
+        }
         bgSprite.visible = !!bg && !!tex;
         bgPlaceholder.clear();
         bgPlaceholder.visible = !!bg && !tex;

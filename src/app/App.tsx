@@ -1024,6 +1024,7 @@ export function App() {
             <MapCanvas
               viewMode={viewMode}
               mapId={activeDoc.id}
+              kind={activeDoc.kind}
               grid={activeDoc.grid}
               background={activeDoc.background}
               store={opened.session.store}

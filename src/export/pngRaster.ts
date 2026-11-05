@@ -1,4 +1,13 @@
-import { Container, Graphics, RenderTexture, Sprite, Texture, autoDetectRenderer } from 'pixi.js';
+import {
+  Container,
+  Graphics,
+  RenderTexture,
+  Sprite,
+  Texture,
+  TilingSprite,
+  autoDetectRenderer,
+} from 'pixi.js';
+import { INK_THEME, usesInkTheme } from '../render/themes/ink';
 import { gridSegments } from '../editor/grid';
 import { variantFile } from '../model/objects';
 import {
@@ -51,6 +60,10 @@ async function preloadTextures(
       }
     }
   }
+  if (usesInkTheme(scene.kind) && !scene.background) {
+    const p = assets?.get(INK_THEME.parchmentAssetId);
+    if (p) wanted.set(`${p.id}|${p.file}`, [p, p.file]);
+  }
   const loaded = new Map<string, Texture | null>();
   await Promise.all(
     [...wanted].map(async ([key, [a, f]]) => loaded.set(key, await loadTexture(store, a, f))),
@@ -78,6 +91,20 @@ export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, asse
   }
 
   const world = new Container();
+  if (usesInkTheme(scene.kind) && !scene.background) {
+    const pa = assets?.get(INK_THEME.parchmentAssetId);
+    const ptex = pa ? getTexture(pa, pa.file) : undefined;
+    const parchment = new TilingSprite({
+      texture: ptex ?? Texture.WHITE,
+      width: bounds.maxX - bounds.minX,
+      height: bounds.maxY - bounds.minY,
+    });
+    parchment.position.set(bounds.minX, bounds.minY);
+    parchment.tint = ptex ? 0xffffff : INK_THEME.parchmentColor;
+    const k = ptex ? INK_THEME.parchmentTileCells / ptex.width : 1;
+    parchment.tileScale.set(k, k);
+    world.addChild(parchment);
+  }
   if (scene.background && bgTexture) {
     const sp = new Sprite(bgTexture);
     sp.position.set(bounds.minX, bounds.minY);
@@ -87,11 +114,11 @@ export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, asse
   }
   world.addChild(
     ...buildFloor(scene.layers, scene.grid, assets, getTexture),
-    buildObjects(scene.layers, assets, getTexture),
+    buildObjects(scene.layers, assets, getTexture, scene.kind),
     buildLights(scene.layers),
     buildWalls(scene.layers),
     // Markers are not baked in (Leaflet shows them); only GM notes, which players never get.
-    buildMarkers([], scene.layers),
+    buildMarkers([], scene.layers, scene.kind),
   );
   if (scene.drawGrid) {
     const g = new Graphics();

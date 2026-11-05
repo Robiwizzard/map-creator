@@ -17,6 +17,7 @@ The app ships a coherent ink symbol set for world, continent and settlement maps
 - [ ] The marker tool (ticket 15) can use `game-icons` icons as marker icons.
 - [ ] `npm run validate-assets` passes.
 - [ ] Symbols render in the unified ink style from ticket 22.
+- [ ] SVG symbols load and stay crisp: the editor (`MapCanvas` `getTexture`) and export (`preloadTextures`) loaders route `.svg` files through `rasterizeSvg` at a `rasterSizeFor(...)` bucket (`src/render/crispness.ts`) instead of `createImageBitmap(new Blob(...))`, and the editor re-rasterises when the bucket changes on zoom. Test: an `own-ink` SVG loads to a texture (not the missing placeholder) and a zoom change across a bucket boundary triggers a re-rasterise. See `docs/decisions.md` (ticket 22).
 
 ## Notes
 - Spec: Phase 2 ink & parchment symbol set, §4.2 Sources per scale, §4.4 coverage checklist.
