@@ -98,8 +98,10 @@ interface Props {
   /** Active marker / GM note tool (click to place); omit for none. */
   markerTool?: MarkerTool | null;
   onPlaceMarker?: (point: Point, mode: 'marker' | 'note') => void;
-  /** Double-click on a marker that has a target. */
+  /** Double-click on a marker that has a target (single click in View mode). */
   onOpenMarker?: (markerId: string) => void;
+  /** Read-only View mode: no editing; click a linked marker to open it, drag to pan. */
+  viewMode?: boolean;
   /** Place the picked asset at a cell-unit point (place tool click or drag-and-drop). */
   onPlace?: (point: Point, assetId?: string) => void;
   onSelect?: (selection: Selection) => void;
@@ -440,6 +442,7 @@ export function MapCanvas({
   markerTool,
   onPlaceMarker,
   onOpenMarker,
+  viewMode,
   onPlace,
   onSelect,
   onObjectsMove,
@@ -474,6 +477,7 @@ export function MapCanvas({
     markerTool,
     onPlaceMarker,
     onOpenMarker,
+    viewMode,
     onPlace,
     onSelect,
     onObjectsMove,
@@ -541,6 +545,7 @@ export function MapCanvas({
       markerTool,
       onPlaceMarker,
       onOpenMarker,
+      viewMode,
       onPlace,
       onSelect,
       onObjectsMove,
@@ -550,6 +555,7 @@ export function MapCanvas({
     rebuildFloor.current();
     redraw.current();
   }, [
+    viewMode,
     mapId,
     grid,
     background,
@@ -916,6 +922,22 @@ export function MapCanvas({
         if (e.code === 'Space') spaceDown = false;
       };
       const onDown = (e: PointerEvent) => {
+        if (latest.current.viewMode) {
+          if (e.button !== 0 && e.button !== 1) return;
+          const hit = hitTest(pointerCell(e), hitData());
+          const mk =
+            hit?.kind === 'marker'
+              ? latest.current.markers?.find((m) => m.id === hit.id)
+              : undefined;
+          if (mk?.target) {
+            latest.current.onOpenMarker?.(mk.id);
+            return;
+          }
+          panning = true;
+          canvas.setPointerCapture(e.pointerId);
+          e.preventDefault();
+          return;
+        }
         if (e.button === 1 || (e.button === 0 && spaceDown)) {
           panning = true;
           canvas.setPointerCapture(e.pointerId);
@@ -935,6 +957,15 @@ export function MapCanvas({
         }
       };
       const onMove = (e: PointerEvent) => {
+        if (latest.current.viewMode && !panning) {
+          const hit = hitTest(pointerCell(e), hitData());
+          const mk =
+            hit?.kind === 'marker'
+              ? latest.current.markers?.find((m) => m.id === hit.id)
+              : undefined;
+          canvas.title = mk ? (mk.note ?? (mk.target ? '' : (mk.label ?? ''))) : '';
+          canvas.style.cursor = mk?.target ? 'pointer' : '';
+        }
         if (panning) {
           setVp(panBy(getVp(), e.movementX, e.movementY));
           draw();
@@ -1035,6 +1066,7 @@ export function MapCanvas({
       canvas.addEventListener('pointerup', onUp);
       const onDblClick = (e: MouseEvent) => {
         const cur = latest.current;
+        if (cur.viewMode) return;
         if (cur.markerTool || cur.lightTool || cur.wallTool?.mode === 'wall') {
           finishWall();
           return;

@@ -4,6 +4,13 @@ import { readFile } from '@tauri-apps/plugin-fs';
 import { t } from '../i18n';
 import { MapCanvas } from '../render/MapCanvas';
 import { MapTree } from './MapTree';
+import { ViewBar } from './ViewBar';
+import {
+  breadcrumbs,
+  filterLayersForPlayer,
+  filterMarkersForPlayer,
+  parseTarget,
+} from '../model/visibility';
 import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
@@ -149,6 +156,8 @@ export function App() {
   const [wallClosed, setWallClosed] = useState(false);
   const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
   const [rev, setRev] = useState(0);
+  const [viewMode, setViewMode] = useState(false);
+  const [playerView, setPlayerView] = useState(false);
 
   const show = useCallback((session: ProjectSession, path: string) => {
     setLastProject(localStorage, path);
@@ -272,10 +281,16 @@ export function App() {
   const levelLayers = level?.layers;
   const markersHidden = levelLayers?.some((l) => l.type === 'markers' && l.visible === false);
   const docMarkers = activeDoc?.markers;
-  const visibleMarkers = useMemo(
-    () => (markersHidden ? [] : (docMarkers ?? [])),
-    [markersHidden, docMarkers],
-  );
+  const asPlayer = viewMode && playerView;
+  const docLevels = activeDoc?.levels;
+  const visibleMarkers = useMemo(() => {
+    if (markersHidden) return [];
+    if (!asPlayer) return docMarkers ?? [];
+    return filterMarkersForPlayer(
+      docMarkers ?? [],
+      (docLevels ?? []).flatMap((lv) => lv.layers),
+    );
+  }, [markersHidden, docMarkers, docLevels, asPlayer]);
   const validSelection = useMemo(() => {
     if (!levelLayers) return [];
     const objs = new Set(collectObjects(levelLayers).map((o) => o.id));
@@ -334,8 +349,21 @@ export function App() {
   };
   const snapFn = (p: [number, number]) =>
     activeDoc ? snapPoint(p, activeDoc.grid, { enabled: snap, mode: 'vertex' }) : p;
-  const belowLayers =
+  const rawBelow =
     showBelow && activeDoc && levelId ? levelBelow(activeDoc, levelId)?.layers : undefined;
+  const belowLayers = asPlayer && rawBelow ? filterLayersForPlayer(rawBelow) : rawBelow;
+  const shownLayers = asPlayer && level ? filterLayersForPlayer(level.layers) : level?.layers;
+  const crumbs = opened && activeId ? breadcrumbs(opened.session.project, activeId) : [];
+  const parentId = crumbs.length > 1 ? crumbs[crumbs.length - 2].id : undefined;
+  const toggleMode = () => {
+    setViewMode((v) => !v);
+    setSelection([]);
+    setFloorMode('off');
+    setObjectMode('off');
+    setLightPlacing(false);
+    setMarkerMode('off');
+    setWallMode('off');
+  };
   const onStroke = (cells: string[], erase: boolean) => {
     if (!activeId) return;
     void run((s) =>
@@ -417,8 +445,18 @@ export function App() {
     });
   };
   const onOpenMarker = (id: string) => {
-    const target = targetMapId(activeDoc?.markers.find((m) => m.id === id)?.target);
-    if (target && opened?.session.project.maps.some((m) => m.id === target)) void onOpenMap(target);
+    const raw = activeDoc?.markers.find((m) => m.id === id)?.target;
+    const target = targetMapId(raw);
+    if (target && opened?.session.project.maps.some((m) => m.id === target)) {
+      const { levelId: lid } = parseTarget(raw ?? '');
+      void run(async (s) => {
+        const doc = await loadMap(s, target);
+        if (lid && doc.levels.some((l) => l.id === lid)) {
+          setActiveLevels((m) => ({ ...m, [target]: lid }));
+        }
+        setActiveId(target);
+      });
+    }
   };
   const onObjectsMove = (rawDelta: [number, number]) => {
     const ids = objectIds();
@@ -609,6 +647,18 @@ export function App() {
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !opened || !activeId) return;
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleMode();
+        return;
+      }
+      if (viewMode) {
+        if (e.key === 'Backspace' && parentId) {
+          e.preventDefault();
+          void onOpenMap(parentId);
+        }
+        return;
+      }
       if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         setSnap((v) => !v);
         return;
@@ -626,7 +676,8 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onSave, opened, activeId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSave, opened, activeId, viewMode, parentId]);
 
   const mapName = opened?.session.project.maps.find((m) => m.id === activeId)?.name;
   useEffect(() => {
@@ -641,13 +692,25 @@ export function App() {
         <strong>{mapName ?? t('app.title')}</strong>
         <button onClick={() => setNaming(true)}>{t('project.new')}</button>
         <button onClick={() => void onOpen()}>{t('project.open')}</button>
-        <button onClick={() => void onSave()} disabled={!opened}>
+        <button onClick={() => void onSave()} disabled={!opened || viewMode}>
           {t('project.save')}
         </button>
-        <button onClick={() => void onSnapshot()} disabled={!opened}>
+        <button onClick={() => void onSnapshot()} disabled={!opened || viewMode}>
           {t('project.snapshot')}
         </button>
-        <button onClick={() => setSnap((v) => !v)} aria-pressed={snap} disabled={!opened}>
+        <button
+          onClick={toggleMode}
+          aria-pressed={viewMode}
+          disabled={!opened}
+          title={t('view.switch')}
+        >
+          {viewMode ? t('view.view') : t('view.edit')}
+        </button>
+        <button
+          onClick={() => setSnap((v) => !v)}
+          aria-pressed={snap}
+          disabled={!opened || viewMode}
+        >
           {t('grid.snap')}
         </button>
         {opened && (
@@ -684,9 +747,10 @@ export function App() {
               onCreate={(i) => void onCreateMap(i)}
               onRename={(id, n) => void onRenameMap(id, n)}
               onDelete={(id) => void onDeleteMap(id)}
+              readOnly={viewMode}
             />
-            {activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
-            {activeDoc && opened && level && activeDoc.kind === 'battlemap' && (
+            {!viewMode && activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
+            {!viewMode && activeDoc && opened && level && activeDoc.kind === 'battlemap' && (
               <LevelSwitcher
                 levels={activeDoc.levels}
                 activeId={level.id}
@@ -699,7 +763,7 @@ export function App() {
                 onShowBelow={setShowBelow}
               />
             )}
-            {activeDoc?.kind === 'battlemap' && (
+            {!viewMode && activeDoc?.kind === 'battlemap' && (
               <FloorPanel
                 mode={floorMode}
                 size={brushSize}
@@ -717,7 +781,7 @@ export function App() {
                 onFill={setFloorFill}
               />
             )}
-            {activeDoc && (
+            {!viewMode && activeDoc && (
               <ObjectPanel
                 mode={objectMode}
                 pickedId={pickedAsset}
@@ -735,7 +799,7 @@ export function App() {
                 onPatch={onObjectPatch}
               />
             )}
-            {activeDoc?.kind === 'battlemap' && (
+            {!viewMode && activeDoc?.kind === 'battlemap' && (
               <LightPanel
                 placing={lightPlacing}
                 selected={selectedLights}
@@ -751,7 +815,7 @@ export function App() {
                 onPatch={onLightPatch}
               />
             )}
-            {activeDoc && (
+            {!viewMode && activeDoc && (
               <MarkerPanel
                 mode={markerMode}
                 maps={opened.session.project.maps}
@@ -771,7 +835,7 @@ export function App() {
                 onNoteText={onNoteText}
               />
             )}
-            {activeDoc?.kind === 'battlemap' && (
+            {!viewMode && activeDoc?.kind === 'battlemap' && (
               <WallPanel
                 mode={wallMode}
                 closed={wallClosed}
@@ -791,7 +855,7 @@ export function App() {
                 onDelete={onWallDelete}
               />
             )}
-            {activeDoc && opened && (
+            {!viewMode && activeDoc && opened && (
               <LayerPanel
                 layers={level?.layers ?? []}
                 activeId={activeLayers[`${activeDoc.id}/${levelId}`]}
@@ -814,26 +878,32 @@ export function App() {
                 }
               />
             )}
-            {activeDoc && <LicensesPanel doc={activeDoc} library={assetLibrary} rev={rev} />}
-            <AssetImportPanel
-              store={opened.session.store}
-              library={assetLibrary}
-              onChanged={reloadAssets}
-            />
-            <AssetLibraryPanel
-              library={assetLibrary}
-              store={opened?.session.store}
-              pickedId={pickedAsset}
-              onPick={(id) => {
-                setPickedAsset(id);
-                setObjectMode('place');
-                setFloorMode('off');
-                setWallMode('off');
-                setLightPlacing(false);
-                setMarkerMode('off');
-              }}
-            />
-            {activeDoc && (
+            {!viewMode && activeDoc && (
+              <LicensesPanel doc={activeDoc} library={assetLibrary} rev={rev} />
+            )}
+            {!viewMode && (
+              <AssetImportPanel
+                store={opened.session.store}
+                library={assetLibrary}
+                onChanged={reloadAssets}
+              />
+            )}
+            {!viewMode && (
+              <AssetLibraryPanel
+                library={assetLibrary}
+                store={opened?.session.store}
+                pickedId={pickedAsset}
+                onPick={(id) => {
+                  setPickedAsset(id);
+                  setObjectMode('place');
+                  setFloorMode('off');
+                  setWallMode('off');
+                  setLightPlacing(false);
+                  setMarkerMode('off');
+                }}
+              />
+            )}
+            {!viewMode && activeDoc && (
               <BackgroundSettings
                 background={activeDoc.background}
                 onImport={() => void onImportBackground()}
@@ -843,13 +913,23 @@ export function App() {
           </div>
         )}
         <main aria-label={t('app.canvasLabel')}>
+          {viewMode && (
+            <ViewBar
+              crumbs={crumbs}
+              playerView={playerView}
+              onOpen={(id) => void onOpenMap(id)}
+              onBack={() => parentId && void onOpenMap(parentId)}
+              onPlayerView={setPlayerView}
+            />
+          )}
           {activeDoc && opened && (
             <MapCanvas
+              viewMode={viewMode}
               mapId={activeDoc.id}
               grid={activeDoc.grid}
               background={activeDoc.background}
               store={opened.session.store}
-              layers={level?.layers}
+              layers={shownLayers}
               belowLayers={belowLayers}
               tool={floorTool}
               toolColor={floorHex}

@@ -18,11 +18,21 @@ interface Props {
   onCreate(input: { name: string; kind: MapKind; parent: string }): void;
   onRename(id: string, name: string): void;
   onDelete(id: string): void;
+  /** View mode: browse only, no create/rename/delete. */
+  readOnly?: boolean;
 }
 
 type Editing = { type: 'new'; parent: string } | { type: 'rename'; id: string } | null;
 
-export function MapTree({ project, activeId, onOpen, onCreate, onRename, onDelete }: Props) {
+export function MapTree({
+  project,
+  activeId,
+  onOpen,
+  onCreate,
+  onRename,
+  onDelete,
+  readOnly,
+}: Props) {
   const [selected, setSelected] = useState(activeId);
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState('');
@@ -64,6 +74,7 @@ export function MapTree({ project, activeId, onOpen, onCreate, onRename, onDelet
         }}
         onContextMenu={(e) => {
           e.preventDefault();
+          if (readOnly) return;
           setSelected(node.ref.id);
           startNew(node.ref.id);
         }}
@@ -76,14 +87,16 @@ export function MapTree({ project, activeId, onOpen, onCreate, onRename, onDelet
 
   return (
     <nav className="sidebar" aria-label={t('tree.label')}>
-      <div className="sidebar-toolbar">
-        <button onClick={() => startNew(selectedRef.id)}>{t('tree.new')}</button>
-        <button onClick={startRename}>{t('tree.rename')}</button>
-        <button onClick={confirmDelete} disabled={isRoot}>
-          {t('tree.delete')}
-        </button>
-      </div>
-      {editing && (
+      {!readOnly && (
+        <div className="sidebar-toolbar">
+          <button onClick={() => startNew(selectedRef.id)}>{t('tree.new')}</button>
+          <button onClick={startRename}>{t('tree.rename')}</button>
+          <button onClick={confirmDelete} disabled={isRoot}>
+            {t('tree.delete')}
+          </button>
+        </div>
+      )}
+      {!readOnly && editing && (
         <div className="sidebar-form">
           <input
             autoFocus

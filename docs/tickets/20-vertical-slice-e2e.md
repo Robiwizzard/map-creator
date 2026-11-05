@@ -18,3 +18,5 @@ Proves the Phase 1 "Done when": a world image map, a settlement image map and a 
 ## Notes
 - Spec: Phase 1 "Done when".
 - quartz-leaflet target: the human's plugin at `D:\Projects\quartz-leaflet` (README answered question 1).
+
+- Carry-over from ticket 17 review: View mode hides the level switcher (it holds edit controls), so a two-level battlemap can only change level via a `mapId#levelId` marker. The Phase 1 done-when needs "Tavern battlemap with two levels, navigate it in View mode": add a read-only level picker to View mode (e.g. in src/app/ViewBar.tsx) if it is still missing.

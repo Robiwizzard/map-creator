@@ -276,5 +276,12 @@
   "markers.props.kind.settlement": "Settlement",
   "markers.props.kind.battlemap": "Battlemap",
   "notes.props.title": "Selected GM notes: {count}",
-  "notes.props.text": "Text"
+  "notes.props.text": "Text",
+  "view.edit": "Edit mode",
+  "view.view": "View mode",
+  "view.switch": "Switch mode (Tab)",
+  "view.back": "Back to parent",
+  "view.breadcrumbs": "Map path",
+  "view.playerView": "Player view",
+  "view.gmView": "GM view"
 }
