@@ -11,6 +11,7 @@ import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
 import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
+import { LicensesPanel } from './LicensesPanel';
 import { AssetImportPanel } from './AssetImportPanel';
 import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
@@ -147,7 +148,7 @@ export function App() {
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
   const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
-  const [, setRev] = useState(0);
+  const [rev, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
     setLastProject(localStorage, path);
@@ -813,6 +814,7 @@ export function App() {
                 }
               />
             )}
+            {activeDoc && <LicensesPanel doc={activeDoc} library={assetLibrary} rev={rev} />}
             <AssetImportPanel
               store={opened.session.store}
               library={assetLibrary}
