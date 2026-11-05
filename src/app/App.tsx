@@ -31,6 +31,7 @@ import {
   type Area,
 } from '../generators/area';
 import { listGenerators } from '../generators/framework';
+import '../generators/battlemap/furnishRoom';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { LicensesPanel } from './LicensesPanel';
@@ -312,6 +313,12 @@ export function App() {
           )
         : [],
     [assetLibrary, commercialSafeOnly],
+  );
+  /** Full library for generators (footprints of existing objects must stay known); each
+   * generator applies the project's commercial-safe setting itself. */
+  const generatorLibrary = useMemo(
+    () => new Map([...(assetLibrary?.assets.values() ?? [])].map((a) => [a.id, a] as const)),
+    [assetLibrary],
   );
   const floorAssets = useMemo(
     () => pickableAssets.filter((a) => a.category === 'floor'),
@@ -1042,7 +1049,8 @@ export function App() {
                 session={opened.session}
                 doc={activeDoc}
                 levelId={levelId}
-                library={assetLibrary?.assets ?? new Map()}
+                library={generatorLibrary}
+                commercialSafeOnly={commercialSafeOnly}
                 area={area}
                 onPreview={setPreviewLayers}
                 onAccepted={() => void run((s) => s.save())}

@@ -1,0 +1,102 @@
+{
+  "tavern": {
+    "items": [
+      { "tag": "bar", "required": true, "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      { "tag": "hearth", "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      {
+        "tag": "table",
+        "count": { "min": 1, "max": 6, "per": 14 },
+        "rule": "away-from-wall",
+        "margin": 1
+      },
+      { "tag": "chair", "count": { "perTarget": [2, 4] }, "rule": "near:table" },
+      { "tag": "barrel", "count": { "min": 0, "max": 2 }, "rule": "corner" },
+      { "tag": "shelf", "count": { "min": 0, "max": 1 }, "rule": "against-wall" }
+    ]
+  },
+  "bedroom": {
+    "items": [
+      {
+        "tag": "bed",
+        "required": true,
+        "count": { "min": 1, "max": 2, "per": 30 },
+        "rule": "against-wall"
+      },
+      { "tag": "chest", "count": { "min": 1, "max": 1 }, "rule": "near:bed" },
+      { "tag": "hearth", "count": { "min": 0, "max": 1 }, "rule": "against-wall" },
+      { "tag": "bookshelf", "count": { "min": 0, "max": 1 }, "rule": "against-wall" },
+      { "tag": "chair", "count": { "min": 0, "max": 1 }, "rule": "facing:hearth" }
+    ]
+  },
+  "smithy": {
+    "items": [
+      { "tag": "forge", "required": true, "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      { "tag": "anvil", "count": { "min": 1, "max": 1 }, "rule": "near:forge" },
+      { "tag": "workbench", "count": { "min": 1, "max": 2, "per": 20 }, "rule": "against-wall" },
+      { "tag": "weapon-rack", "count": { "min": 0, "max": 2 }, "rule": "against-wall" },
+      { "tag": "crate", "count": { "min": 0, "max": 2 }, "rule": "corner" }
+    ]
+  },
+  "temple": {
+    "items": [
+      { "tag": "altar", "required": true, "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      {
+        "tag": "bench",
+        "count": { "min": 2, "max": 6, "per": 8 },
+        "rule": "away-from-wall",
+        "margin": 0.75
+      },
+      {
+        "tag": "pillar",
+        "count": { "min": 0, "max": 4, "per": 20 },
+        "rule": "away-from-wall",
+        "margin": 1
+      },
+      { "tag": "brazier", "count": { "min": 0, "max": 2 }, "rule": "corner" }
+    ]
+  },
+  "kitchen": {
+    "items": [
+      { "tag": "stove", "required": true, "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      { "tag": "counter", "count": { "min": 1, "max": 3, "per": 10 }, "rule": "against-wall" },
+      { "tag": "table", "count": { "min": 0, "max": 1 }, "rule": "centre", "margin": 0.75 },
+      { "tag": "barrel", "count": { "min": 0, "max": 2 }, "rule": "corner" },
+      { "tag": "shelf", "count": { "min": 0, "max": 2 }, "rule": "against-wall" }
+    ]
+  },
+  "storage": {
+    "items": [
+      {
+        "tag": "shelf",
+        "required": true,
+        "count": { "min": 1, "max": 4, "per": 8 },
+        "rule": "against-wall"
+      },
+      { "tag": "crate", "count": { "min": 2, "max": 8, "per": 6 }, "rule": "against-wall" },
+      { "tag": "barrel", "count": { "min": 1, "max": 6, "per": 8 }, "rule": "corner" },
+      { "tag": "sack", "count": { "min": 0, "max": 4 }, "rule": "against-wall" },
+      { "tag": "chest", "count": { "min": 0, "max": 1 }, "rule": "against-wall" }
+    ]
+  },
+  "hall": {
+    "items": [
+      {
+        "tag": "table",
+        "required": true,
+        "count": { "min": 1, "max": 3, "per": 25 },
+        "rule": "centre",
+        "margin": 1
+      },
+      { "tag": "bench", "count": { "perTarget": [2, 2] }, "rule": "near:table" },
+      { "tag": "hearth", "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      {
+        "tag": "pillar",
+        "count": { "min": 0, "max": 4, "per": 20 },
+        "rule": "away-from-wall",
+        "margin": 1
+      },
+      { "tag": "brazier", "count": { "min": 0, "max": 2 }, "rule": "corner" },
+      { "tag": "weapon-rack", "count": { "min": 0, "max": 2 }, "rule": "against-wall" }
+    ]
+  }
+}

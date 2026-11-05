@@ -16,6 +16,8 @@ interface Props {
   doc: MapDoc;
   levelId: string;
   library: AssetLookup;
+  /** Project setting, copied into a generator's own `commercialSafeOnly` param (if it has one). */
+  commercialSafeOnly?: boolean;
   /** The selected room or area, passed to generators as `ctx.area`. */
   area?: Area | null;
   /** Temporary overlay layers (empty when there is no preview). */
@@ -106,6 +108,14 @@ export function GeneratorPanel(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gen, p.session, p.doc, p.levelId, p.area],
   );
+  // Keep the generator's commercial-safe param in step with the project toggle.
+  const safe = p.commercialSafeOnly ?? false;
+  if (
+    run &&
+    'commercialSafeOnly' in (run.params as object) &&
+    (run.params as { commercialSafeOnly?: boolean }).commercialSafeOnly !== safe
+  )
+    run.setParams({ ...(run.params as object), commercialSafeOnly: safe } as never);
   const { onPreview } = p;
   useEffect(() => () => onPreview([]), [onPreview, run]);
   if (!gen || !run) return null;
@@ -175,6 +185,11 @@ export function GeneratorPanel(p: Props) {
         </button>
         <button onClick={show}>{t('generators.preview')}</button>
       </div>
+      {((run.output as { warnings?: string[] } | null)?.warnings ?? []).map((w) => (
+        <p key={w} role="alert">
+          {w}
+        </p>
+      ))}
       <div className="floor-row">
         <button
           disabled={!run.output}
