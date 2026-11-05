@@ -73,3 +73,40 @@ body,
 .tree-node.active {
   font-weight: bold;
 }
+.sidebar-column {
+  display: flex;
+  flex-direction: column;
+  background: #3a342c;
+  color: #f1e7d0;
+}
+.sidebar-column .sidebar {
+  flex: 1;
+}
+.grid-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px;
+}
+.grid-settings label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.scale-readout {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  background: rgba(43, 38, 32, 0.8);
+  color: #f1e7d0;
+  font-size: 12px;
+  pointer-events: none;
+}
+.scale-bar {
+  display: inline-block;
+  height: 4px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: #f1e7d0;
+}

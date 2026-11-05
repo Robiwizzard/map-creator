@@ -9,6 +9,7 @@ import {
   undoActive,
   renameMapInSession,
   deleteMapInSession,
+  setGridInSession,
 } from './mapActions';
 import { snapshotName, takeSnapshot } from './snapshot';
 import type { MapDoc } from './types';
@@ -158,5 +159,24 @@ describe('snapshot', () => {
     expect(store.files.get(`${root}/project.json`)).toBe(store.files.get('project.json'));
     expect(store.files.get(`${root}/maps/world.json`)).toBe(store.files.get('maps/world.json'));
     expect(store.files.has(`${root}/maps/settlement-town.json`)).toBe(true);
+  });
+});
+
+describe('grid settings', () => {
+  it('new maps default to the project grid and grid changes undo', async () => {
+    const s = await createProject(new MemoryProjectStore(), 'W');
+    const town = await createMap(s, { name: 'Town', kind: 'settlement', parent: 'world' });
+    expect(s.maps.get(town.id)!.grid).toEqual(s.project.grid);
+    await setGridInSession(s, town.id, { type: 'hex-flat', size: 1, unit: 'mi', overlay: false });
+    expect(s.maps.get(town.id)!.grid).toEqual({
+      type: 'hex-flat',
+      size: 1,
+      unit: 'mi',
+      overlay: false,
+    });
+    undoActive(s, town.id);
+    expect(s.maps.get(town.id)!.grid).toEqual(s.project.grid);
+    redoActive(s, town.id);
+    expect(s.maps.get(town.id)!.grid.type).toBe('hex-flat');
   });
 });

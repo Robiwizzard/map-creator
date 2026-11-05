@@ -3,18 +3,21 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n';
 import { MapCanvas } from '../render/MapCanvas';
 import { MapTree } from './MapTree';
+import { GridSettings } from './GridSettings';
 import {
   createMap,
   deleteMapInSession,
   loadMap,
   redoActive,
   renameMapInSession,
+  setGridInSession,
   undoActive,
 } from '../model/mapActions';
 import { Autosaver } from '../model/autosave';
 import { takeSnapshot } from '../model/snapshot';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { clearLastProject, getLastProject, setLastProject } from '../model/lastProject';
+import type { Grid } from '../model/types';
 import { ProjectSession, createProject, openProject } from '../model/projectIO';
 import { createTauriStore } from '../model/tauriStore';
 
@@ -31,6 +34,7 @@ export function App() {
   const [name, setName] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [snap, setSnap] = useState(false);
   const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
@@ -103,6 +107,10 @@ export function App() {
       if (!s.project.maps.some((m) => m.id === activeId)) setActiveId(s.project.rootMap);
     });
 
+  const onSetGrid = (grid: Grid) => {
+    if (activeId) void run((s) => setGridInSession(s, activeId, grid));
+  };
+
   useEffect(() => {
     if (!opened) return;
     const { autosaver } = opened;
@@ -151,7 +159,11 @@ export function App() {
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || !opened || !activeId) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !opened || !activeId) return;
+      if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        setSnap((v) => !v);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       const isUndo = key === 'z' && !e.shiftKey;
@@ -167,6 +179,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [onSave, opened, activeId]);
 
+  const activeDoc = activeId ? opened?.session.maps.get(activeId) : undefined;
   const mapName = opened?.session.project.maps.find((m) => m.id === activeId)?.name;
   useEffect(() => {
     document.title = mapName
@@ -185,6 +198,9 @@ export function App() {
         </button>
         <button onClick={() => void onSnapshot()} disabled={!opened}>
           {t('project.snapshot')}
+        </button>
+        <button onClick={() => setSnap((v) => !v)} aria-pressed={snap} disabled={!opened}>
+          {t('grid.snap')}
         </button>
         {opened && (
           <span role="status" aria-live="polite" data-save-status={opened.autosaver.status}>
@@ -212,17 +228,20 @@ export function App() {
       </header>
       <div className="body">
         {opened && activeId && (
-          <MapTree
-            project={opened.session.project}
-            activeId={activeId}
-            onOpen={(id) => void onOpenMap(id)}
-            onCreate={(i) => void onCreateMap(i)}
-            onRename={(id, n) => void onRenameMap(id, n)}
-            onDelete={(id) => void onDeleteMap(id)}
-          />
+          <div className="sidebar-column">
+            <MapTree
+              project={opened.session.project}
+              activeId={activeId}
+              onOpen={(id) => void onOpenMap(id)}
+              onCreate={(i) => void onCreateMap(i)}
+              onRename={(id, n) => void onRenameMap(id, n)}
+              onDelete={(id) => void onDeleteMap(id)}
+            />
+            {activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
+          </div>
         )}
         <main aria-label={t('app.canvasLabel')}>
-          <MapCanvas />
+          {activeDoc && <MapCanvas mapId={activeDoc.id} grid={activeDoc.grid} />}
         </main>
       </div>
     </div>

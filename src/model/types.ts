@@ -10,6 +10,8 @@ export interface Grid {
   type: GridType;
   size: number;
   unit: string;
+  /** Show the grid overlay. Missing means on. */
+  overlay?: boolean;
 }
 
 export interface MapRef {

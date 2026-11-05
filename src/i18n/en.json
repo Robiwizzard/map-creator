@@ -25,6 +25,7 @@
   "history.createMap": "Create map \"{name}\"",
   "history.renameMap": "Rename map to \"{name}\"",
   "history.deleteMap": "Delete map",
+  "history.setGrid": "Change grid",
   "tree.label": "Map tree",
   "tree.new": "New map",
   "tree.rename": "Rename",
@@ -36,5 +37,18 @@
   "tree.kind.world": "World",
   "tree.kind.continent": "Continent",
   "tree.kind.settlement": "Settlement",
-  "tree.kind.battlemap": "Battlemap"
+  "tree.kind.battlemap": "Battlemap",
+  "grid.settings": "Grid settings",
+  "grid.type": "Grid type",
+  "grid.type.square": "Square",
+  "grid.type.hex-flat": "Hex (flat top)",
+  "grid.type.hex-pointy": "Hex (pointy top)",
+  "grid.type.none": "None",
+  "grid.size": "Cell size",
+  "grid.unit": "Unit",
+  "grid.overlay": "Show grid",
+  "grid.snap": "Snap to grid (G)",
+  "grid.scale": "1 cell = {size} {unit}",
+  "grid.scaleNone": "No grid",
+  "grid.zoom": "Zoom {percent}%"
 }

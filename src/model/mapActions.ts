@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import type { Command } from './commands';
 import { ProjectError, newMapDoc, readMapFile, type ProjectSession } from './projectIO';
 import { addMap, deleteMap, renameMap, type NewMapInput } from './tree';
-import type { MapDoc, MapRef } from './types';
+import type { Grid, MapDoc, MapRef } from './types';
 
 /** Return a loaded map, reading it from the store on first use. */
 export async function loadMap(session: ProjectSession, id: string): Promise<MapDoc> {
@@ -57,6 +57,20 @@ export function renameMapCommand(session: ProjectSession, doc: MapDoc, name: str
   return {
     label: t('history.renameMap', { name }),
     do: () => apply(name),
+    undo: () => apply(prev),
+  };
+}
+
+export function setGridCommand(session: ProjectSession, doc: MapDoc, grid: Grid): Command {
+  const prev = doc.grid;
+  const next = { ...grid };
+  const apply = (g: Grid) => {
+    doc.grid = { ...g };
+    session.markDirty(doc.id);
+  };
+  return {
+    label: t('history.setGrid'),
+    do: () => apply(next),
     undo: () => apply(prev),
   };
 }
@@ -132,6 +146,16 @@ export async function renameMapInSession(
 export async function deleteMapInSession(session: ProjectSession, id: string): Promise<void> {
   await Promise.all(session.project.maps.map((m) => loadMap(session, m.id)));
   session.projectHistory.execute(deleteMapCommand(session, id));
+  await session.save();
+}
+
+export async function setGridInSession(
+  session: ProjectSession,
+  id: string,
+  grid: Grid,
+): Promise<void> {
+  const doc = await loadMap(session, id);
+  session.historyFor(id).execute(setGridCommand(session, doc, grid));
   await session.save();
 }
 
