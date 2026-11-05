@@ -48,6 +48,12 @@ export type LayerType =
   | 'labels'
   | 'custom';
 
+/** What fills a painted floor cell: a colour, or (once the asset library exists) an asset. */
+export type FloorFill = { color: string } | { assetId: string };
+
+/** Painted floor cells keyed "<a>,<b>" (axial q,r for hex, column,row for square). */
+export type FloorCells = Record<string, { fill: FloorFill }>;
+
 export interface Layer {
   id: string;
   name: string;
@@ -58,6 +64,8 @@ export interface Layer {
   visible: boolean;
   /** Who sees the layer's content in View mode and exports. */
   visibility: Visibility;
+  /** Floor layers only: painted cells. */
+  cells?: FloorCells;
 }
 
 export interface Level {

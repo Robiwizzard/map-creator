@@ -8,6 +8,9 @@ import { GridSettings } from './GridSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { LevelSwitcher } from './LevelSwitcher';
+import { FloorPanel, type FloorMode } from './FloorPanel';
+import { paintFloorInSession, FLOOR_PALETTE } from '../model/floor';
+import type { BrushSize } from '../editor/floor';
 import {
   addLayerInSession,
   deleteLayerCommand,
@@ -20,6 +23,7 @@ import {
 } from '../model/layers';
 import {
   addLevelInSession,
+  levelBelow,
   deleteLevelCommand,
   moveLevelCommand,
   renameLevelCommand,
@@ -60,6 +64,9 @@ export function App() {
   const [activeLayers, setActiveLayers] = useState<Record<string, string>>({});
   const [activeLevels, setActiveLevels] = useState<Record<string, string>>({});
   const [showBelow, setShowBelow] = useState(false);
+  const [floorMode, setFloorMode] = useState<FloorMode>('off');
+  const [brushSize, setBrushSize] = useState<BrushSize>(1);
+  const [floorColor, setFloorColor] = useState(FLOOR_PALETTE[0].id);
   const [, setRev] = useState(0);
 
   const show = useCallback((session: ProjectSession, path: string) => {
@@ -160,6 +167,25 @@ export function App() {
   const levelOp = (build: Parameters<typeof runLevelCommand>[2]) => {
     if (activeId) void run((s) => runLevelCommand(s, activeId, build));
   };
+  const activeLayerId = activeDoc ? activeLayers[`${activeDoc.id}/${levelId}`] : undefined;
+  const floorTool =
+    activeDoc?.kind === 'battlemap' && floorMode !== 'off'
+      ? { mode: floorMode, size: brushSize }
+      : null;
+  const floorHex = FLOOR_PALETTE.find((c) => c.id === floorColor)?.color ?? FLOOR_PALETTE[0].color;
+  const belowLayers =
+    showBelow && activeDoc && levelId ? levelBelow(activeDoc, levelId)?.layers : undefined;
+  const onStroke = (cells: string[], erase: boolean) => {
+    if (!activeId) return;
+    void run((s) =>
+      paintFloorInSession(s, activeId, {
+        levelId,
+        activeLayerId,
+        cells,
+        fill: erase ? null : { color: floorHex },
+      }),
+    );
+  };
   const onAddLevel = () => {
     if (!activeId) return;
     void run(async (s) => {
@@ -199,7 +225,7 @@ export function App() {
   };
   const onDeleteLayer = (id: string) => {
     if (!activeDoc || !opened) return;
-    const count = layerItemCount(activeDoc, id);
+    const count = layerItemCount(activeDoc, id, levelId);
     const name = level?.layers.find((l) => l.id === id)?.name ?? id;
     if (count > 0 && !window.confirm(t('layers.confirmDelete', { name, count }))) return;
     layerOp((d) => deleteLayerCommand(opened.session, d, id, levelId));
@@ -344,6 +370,16 @@ export function App() {
                 onShowBelow={setShowBelow}
               />
             )}
+            {activeDoc?.kind === 'battlemap' && (
+              <FloorPanel
+                mode={floorMode}
+                size={brushSize}
+                colorId={floorColor}
+                onMode={setFloorMode}
+                onSize={setBrushSize}
+                onColor={setFloorColor}
+              />
+            )}
             {activeDoc && opened && (
               <LayerPanel
                 layers={level?.layers ?? []}
@@ -383,6 +419,11 @@ export function App() {
               grid={activeDoc.grid}
               background={activeDoc.background}
               store={opened.session.store}
+              layers={level?.layers}
+              belowLayers={belowLayers}
+              tool={floorTool}
+              toolColor={floorHex}
+              onStroke={onStroke}
             />
           )}
         </main>

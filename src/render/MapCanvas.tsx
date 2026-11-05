@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { t } from '../i18n';
-import { gridSegments } from '../editor/grid';
+import { cellCorners, gridSegments, isHex, type Point } from '../editor/grid';
+import { parseCellKey, rectCells, strokeCells, type BrushSize } from '../editor/floor';
+import { fillColor } from '../model/floor';
 import { DEFAULT_VIEWPORT, panBy, screenToCell, zoomAt, type Viewport } from '../editor/viewport';
-import type { Background, Grid } from '../model/types';
+import type { Background, Grid, Layer } from '../model/types';
 import type { ProjectStore } from '../model/projectStore';
+
+export interface FloorTool {
+  mode: 'brush' | 'rect' | 'erase';
+  size: BrushSize;
+}
 
 interface Props {
   /** Identifies the map; each map remembers its own pan and zoom. */
@@ -12,25 +19,86 @@ interface Props {
   grid: Grid;
   background?: Background;
   store: ProjectStore;
+  /** Layers of the active level, bottom to top. Hidden layers are not drawn. */
+  layers?: Layer[];
+  /** Layers of the level below, drawn at 30% opacity. Omit when there is none or it is off. */
+  belowLayers?: Layer[];
+  /** Active floor tool; omit for none. Only meaningful on battlemaps. */
+  tool?: FloorTool | null;
+  /** Called once per finished stroke with the touched cell keys. */
+  onStroke?: (cells: string[], erase: boolean) => void;
+  /** Colour used for the stroke preview. */
+  toolColor?: string;
+}
+
+/** One Graphics per layer, rebuilt only when the layer content changes (never per frame). */
+function buildFloor(layers: Layer[] | undefined, grid: Grid): Graphics[] {
+  const out: Graphics[] = [];
+  for (const layer of layers ?? []) {
+    if (!layer.visible || !layer.cells) continue;
+    const byColor = new Map<string, string[]>();
+    for (const [key, cell] of Object.entries(layer.cells)) {
+      const c = fillColor(cell.fill);
+      const list = byColor.get(c);
+      if (list) list.push(key);
+      else byColor.set(c, [key]);
+    }
+    const g = new Graphics();
+    for (const [color, keys] of byColor) {
+      addCells(g, keys, grid);
+      g.fill(color);
+    }
+    out.push(g);
+  }
+  return out;
+}
+
+function addCells(g: Graphics, keys: Iterable<string>, grid: Grid): void {
+  for (const key of keys) {
+    const cell = parseCellKey(key);
+    if (!isHex(grid)) g.rect(cell.a, cell.b, 1, 1);
+    else g.poly(cellCorners(cell, grid).flat());
+  }
 }
 
 /** Below this many screen pixels per cell the overlay is skipped (it would be a grey blur). */
 const MIN_GRID_PX = 6;
 
 /** PixiJS canvas with pan (middle mouse or Space+drag), cursor-centred wheel zoom and the grid overlay. */
-export function MapCanvas({ mapId, grid, background, store }: Props) {
+export function MapCanvas({
+  mapId,
+  grid,
+  background,
+  store,
+  layers,
+  belowLayers,
+  tool,
+  onStroke,
+  toolColor,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewports = useRef(new Map<string, Viewport>());
-  const latest = useRef({ mapId, grid, background });
+  const latest = useRef({
+    mapId,
+    grid,
+    background,
+    layers,
+    belowLayers,
+    tool,
+    onStroke,
+    toolColor,
+  });
+  const rebuildFloor = useRef<() => void>(() => undefined);
   const texture = useRef<Texture | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const redraw = useRef<() => void>(() => undefined);
   const [scale, setScale] = useState(DEFAULT_VIEWPORT.scale);
 
   useEffect(() => {
-    latest.current = { mapId, grid, background };
+    latest.current = { mapId, grid, background, layers, belowLayers, tool, onStroke, toolColor };
+    rebuildFloor.current();
     redraw.current();
-  }, [mapId, grid, background]);
+  }, [mapId, grid, background, layers, belowLayers, tool, onStroke, toolColor]);
 
   const file = background?.file;
   useEffect(() => {
@@ -76,7 +144,18 @@ export function MapCanvas({ mapId, grid, background, store }: Props) {
       const gridGfx = new Graphics();
       const bgSprite = new Sprite();
       const bgPlaceholder = new Graphics();
-      world.addChild(bgPlaceholder, bgSprite);
+      const belowFloor = new Container();
+      belowFloor.alpha = 0.3;
+      const floor = new Container();
+      const preview = new Graphics();
+      world.addChild(bgPlaceholder, bgSprite, belowFloor, floor, preview);
+      rebuildFloor.current = () => {
+        for (const c of [belowFloor, floor]) c.removeChildren().forEach((g) => g.destroy());
+        const g = latest.current.grid;
+        belowFloor.addChild(...buildFloor(latest.current.belowLayers, g));
+        floor.addChild(...buildFloor(latest.current.layers, g));
+      };
+      rebuildFloor.current();
       world.addChild(new Graphics().circle(0.5, 0.5, 0.6).fill(0x2b2620));
       app.stage.addChild(world, gridGfx);
 
@@ -131,7 +210,29 @@ export function MapCanvas({ mapId, grid, background, store }: Props) {
 
       let spaceDown = false;
       let panning = false;
+      let stroke: { points: Point[]; erase: boolean; rect: boolean } | null = null;
       const canvas = app.canvas;
+      const pointerCell = (e: PointerEvent): Point => {
+        const rect = canvas.getBoundingClientRect();
+        return screenToCell([e.clientX - rect.left, e.clientY - rect.top], getVp());
+      };
+      const strokeKeys = () => {
+        if (!stroke) return new Set<string>();
+        const g = latest.current.grid;
+        const { points } = stroke;
+        if (stroke.rect) return rectCells(points[0], points[points.length - 1], g);
+        return strokeCells(points, latest.current.tool?.size ?? 1, g);
+      };
+      const drawPreview = () => {
+        preview.clear();
+        if (!stroke) return;
+        addCells(preview, strokeKeys(), latest.current.grid);
+        preview.fill(
+          stroke.erase
+            ? { color: 0xc0392b, alpha: 0.45 }
+            : { color: latest.current.toolColor ?? '#888888', alpha: 0.7 },
+        );
+      };
       const onKeyDown = (e: KeyboardEvent) => {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
@@ -147,14 +248,38 @@ export function MapCanvas({ mapId, grid, background, store }: Props) {
           panning = true;
           canvas.setPointerCapture(e.pointerId);
           e.preventDefault();
+          return;
+        }
+        const tl = latest.current.tool;
+        if (e.button === 0 && tl && latest.current.onStroke) {
+          stroke = {
+            points: [pointerCell(e)],
+            erase: tl.mode === 'erase',
+            rect: tl.mode === 'rect',
+          };
+          canvas.setPointerCapture(e.pointerId);
+          drawPreview();
         }
       };
       const onMove = (e: PointerEvent) => {
-        if (!panning) return;
-        setVp(panBy(getVp(), e.movementX, e.movementY));
-        draw();
+        if (panning) {
+          setVp(panBy(getVp(), e.movementX, e.movementY));
+          draw();
+        } else if (stroke) {
+          stroke.points.push(pointerCell(e));
+          drawPreview();
+        }
       };
       const onUp = (e: PointerEvent) => {
+        if (stroke) {
+          const done = stroke;
+          const keys = [...strokeKeys()];
+          stroke = null;
+          preview.clear();
+          canvas.releasePointerCapture(e.pointerId);
+          if (keys.length) latest.current.onStroke?.(keys, done.erase);
+          return;
+        }
         if (!panning) return;
         panning = false;
         canvas.releasePointerCapture(e.pointerId);
@@ -181,6 +306,7 @@ export function MapCanvas({ mapId, grid, background, store }: Props) {
     return () => {
       cancelled = true;
       redraw.current = () => undefined;
+      rebuildFloor.current = () => undefined;
       offEvents?.();
       void init.then(() => {
         if (ready && el.contains(app.canvas)) app.destroy(true);

@@ -137,3 +137,20 @@ body,
 .layer-list [aria-pressed='true'] {
   font-weight: bold;
 }
+
+.floor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.floor-row [aria-pressed='true'] {
+  font-weight: bold;
+  outline: 2px solid #2b2620;
+}
+.floor-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #2b2620;
+}
