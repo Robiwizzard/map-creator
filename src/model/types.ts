@@ -85,6 +85,12 @@ export interface Opening {
   visibility: Visibility;
 }
 
+/** Building type and outline in grid-cell units (grid independent). */
+export interface BuildingMeta {
+  type: string;
+  footprint: [number, number][];
+}
+
 /** An asset placed on the map. `pos` is the object's centre in grid-cell units. */
 export interface MapObject {
   id: string;
@@ -101,6 +107,8 @@ export interface MapObject {
   visibility: Visibility;
   /** The layer that holds the object. */
   layerId: string;
+  /** Set on a house roof placed by the village generator: building type and footprint (cell units). */
+  building?: BuildingMeta;
 }
 
 /** A light source: a soft additive glow. `radius` is in grid cells, `intensity` is 0..1. */
@@ -158,6 +166,8 @@ export interface GmNote {
  */
 export interface Marker {
   id: string;
+  /** A building still to be generated (village layout): ticket 35 fills the interior on demand. */
+  lazy?: { generator: 'building'; type: string; footprint: [number, number][] };
   pos: [number, number];
   levelId?: string;
   label?: string;

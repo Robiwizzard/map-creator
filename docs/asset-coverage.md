@@ -7,7 +7,7 @@ self-made placeholder packs. A trailing `!` marks a check below its minimum. A r
 check reaches its minimum; its Art column says whether that holds with real art (`real`) or only
 with placeholders (`placeholder`).
 
-Summary: 7 of 27 rows OK, 0 with real art, 7 placeholder-only, 20 MISSING.
+Summary: 14 of 27 rows OK, 0 with real art, 14 placeholder-only, 13 MISSING.
 
 ## Biomes
 
@@ -27,13 +27,13 @@ Summary: 7 of 27 rows OK, 0 with real art, 7 placeholder-only, 20 MISSING.
 
 | Row | Settlement symbol (need 1+) | Wall/gate pieces (need 1+) | Roof styles (need 2+) | Status | Art |
 |---|---|---|---|---|---|
-| Hamlet | 2 (2) | 1 (1) | 0 (0) ! | MISSING | - |
-| Village | 5 (5) | 1 (1) | 0 (0) ! | MISSING | - |
-| Town | 4 (4) | 1 (1) | 0 (0) ! | MISSING | - |
-| City | 1 (1) | 1 (1) | 0 (0) ! | MISSING | - |
-| Capital | 1 (1) | 1 (1) | 0 (0) ! | MISSING | - |
-| Port | 4 (4) | 1 (1) | 0 (0) ! | MISSING | - |
-| Fortress / castle | 4 (4) | 1 (1) | 0 (0) ! | MISSING | - |
+| Hamlet | 2 (2) | 1 (1) | 2 (0) | OK | placeholder |
+| Village | 5 (5) | 1 (1) | 2 (0) | OK | placeholder |
+| Town | 4 (4) | 1 (1) | 2 (0) | OK | placeholder |
+| City | 1 (1) | 1 (1) | 2 (0) | OK | placeholder |
+| Capital | 1 (1) | 1 (1) | 2 (0) | OK | placeholder |
+| Port | 4 (4) | 1 (1) | 2 (0) | OK | placeholder |
+| Fortress / castle | 4 (4) | 1 (1) | 2 (0) | OK | placeholder |
 
 ## Buildings and sites
 
@@ -45,9 +45,9 @@ Summary: 7 of 27 rows OK, 0 with real art, 7 placeholder-only, 20 MISSING.
 | Temple | 5 (0) | 5 (0) | 2 (0) | OK | placeholder |
 | Keep hall | 10 (0) | 3 (0) | 2 (0) | OK | placeholder |
 | Dungeon | 0 (0) ! | 4 (0) | 2 (0) | MISSING | - |
-| Cave | 0 (0) ! | 1 (0) | 1 (0) | MISSING | - |
-| Forest clearing | 10 (0) | 2 (0) | n/a | OK | placeholder |
-| Road | 0 (0) ! | 2 (0) | n/a | MISSING | - |
+| Cave | 0 (0) ! | 2 (0) | 1 (0) | MISSING | - |
+| Forest clearing | 10 (0) | 3 (0) | n/a | OK | placeholder |
+| Road | 0 (0) ! | 3 (0) | n/a | MISSING | - |
 | Ruins | 1 (0) ! | 4 (0) | 2 (0) | MISSING | - |
-| Camp | 0 (0) ! | 2 (0) | n/a | MISSING | - |
+| Camp | 0 (0) ! | 3 (0) | n/a | MISSING | - |
 

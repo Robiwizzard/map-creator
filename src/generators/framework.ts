@@ -9,6 +9,7 @@ import type {
   LayerType,
   Level,
   AreaRun,
+  BuildingMeta,
   MapDoc,
   MapObject,
   Opening,
@@ -99,6 +100,7 @@ export interface PlainObject {
   visibility?: Visibility;
   /** Target layer id; default is the level's base objects/symbols layer. */
   layerId?: string;
+  building?: BuildingMeta;
 }
 export interface PlainWall {
   /** Local key that openings refer to. */
@@ -207,6 +209,7 @@ function buildPlain(doc: MapDoc, level: Level, out: PlainOutput): Built {
       ...(o.variant ? { variant: o.variant } : {}),
       visibility: o.visibility ?? 'player',
       layerId: layer.id,
+      ...(o.building ? { building: o.building } : {}),
     });
   }
   const wallIds = new Map<string, { id: string; layerId: string }>();

@@ -994,6 +994,80 @@ nature('driftwood', {
   },
 });
 
+// ---------- village pieces (roofs, well, fence, path, field, water) ----------
+TILES['floor-path'] = {
+  tags: ['path', 'dirt', 'outdoor'],
+  biomes: ['any'],
+  draw: (v) =>
+    tile(
+      pebbles(
+        speckle({ base: v ? [150, 124, 92] : [164, 138, 100], seed: 81 + v, contrast: 0.14 }),
+        83 + v,
+        [190, 176, 156],
+      ),
+    ),
+};
+TILES['floor-field'] = {
+  tags: ['field', 'farmland', 'outdoor'],
+  biomes: ['any'],
+  draw: (v) =>
+    tile((x, y) => {
+      const furrow = 0.5 + 0.5 * Math.sin((x / S) * Math.PI * 2 * 6);
+      const base = v ? [150, 128, 64] : [168, 144, 72];
+      return mul(base, 0.82 + 0.3 * furrow + 0.04 * Math.sin(y * 0.9 + x * 0.2));
+    }),
+};
+TILES['floor-water'] = {
+  tags: ['water', 'river'],
+  biomes: ['any'],
+  draw: (v) =>
+    tile((x, y) => {
+      const wave = Math.sin(((x + 2 * y) / S) * Math.PI * 2 * 2) * 0.5 + 0.5;
+      return mul(v ? [58, 108, 150] : [66, 120, 166], 0.88 + 0.2 * wave);
+    }),
+};
+const roof = (name, base, ridge) =>
+  def(name, {
+    w: 4,
+    h: 3,
+    tags: ['roof', 'village', name.replace('roof-', '')],
+    draw(i, v, sd) {
+      const [W, H] = [4 * S, 3 * S];
+      const c = v ? mul(base, 0.88) : base;
+      paint(i, box(W / 2, H / 2, W / 2 - 8, H / 2 - 8, 6), c, { seed: sd, shade: 0.3 });
+      fill(i, box(W / 2, H / 2, W / 2 - 14, 5, 2), mul(ridge, v ? 0.9 : 1), 1, 1.5);
+      for (let k = 1; k < 5; k++) {
+        const dy = k * 24;
+        tint(i, box(W / 2, H / 2 - dy - 10, W / 2 - 22, 1.5), mul(c, 0.6), 0.55);
+        tint(i, box(W / 2, H / 2 + dy + 10, W / 2 - 22, 1.5), mul(c, 0.6), 0.55);
+      }
+    },
+  });
+roof('roof-thatch', [190, 158, 84], [140, 112, 56]);
+roof('roof-tile', [176, 82, 58], [120, 52, 38]);
+def('well', {
+  w: 1,
+  h: 1,
+  tags: ['well', 'village', 'water'],
+  draw(i, v, sd) {
+    paint(i, circle(70, 70, 46), STONES[v], { seed: sd });
+    fill(i, circle(70, 70, 28), [30, 56, 84], 1, 1.5);
+    fill(i, circle(62, 62, 9), [120, 160, 200], 0.4, 3);
+    paint(i, box(70, 70, 56, 5, 2), wood(v), { seed: sd + 1, shadow: false });
+  },
+});
+def('fence', {
+  w: 1,
+  h: 0.3,
+  tags: ['fence', 'village', 'wood'],
+  draw(i, v, sd) {
+    const [W, H] = [S, 0.3 * S];
+    paint(i, box(W / 2, H / 2, W / 2, 5, 2), wood(v), { seed: sd });
+    for (const x of [14, 70, 126])
+      paint(i, box(x, H / 2, 7, 12, 2), mul(wood(v), 0.8), { seed: sd + x, shadow: false });
+  },
+});
+
 // ---------- build ----------
 mkdirSync(outDir, { recursive: true });
 const AUTHOR = 'Map Creator project';
