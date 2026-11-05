@@ -12,6 +12,7 @@ import {
   parseTarget,
 } from '../model/visibility';
 import { GridSettings } from './GridSettings';
+import { VaultSettings } from './VaultSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
@@ -110,7 +111,7 @@ import { Autosaver } from '../model/autosave';
 import { takeSnapshot } from '../model/snapshot';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { clearLastProject, getLastProject, setLastProject } from '../model/lastProject';
-import type { Grid, Visibility } from '../model/types';
+import type { Grid, VaultConfig, Visibility } from '../model/types';
 import { ProjectSession, createProject, openProject } from '../model/projectIO';
 import { createTauriStore } from '../model/tauriStore';
 
@@ -228,6 +229,17 @@ export function App() {
       await deleteMapInSession(s, id);
       if (!s.project.maps.some((m) => m.id === activeId)) setActiveId(s.project.rootMap);
     });
+
+  const onSetVault = (vault: VaultConfig | undefined) => {
+    void run(async (s) => {
+      s.project = { ...s.project, vault };
+      s.markProjectDirty();
+    });
+  };
+  const onPickVault = async () => {
+    const path = await open({ directory: true });
+    return typeof path === 'string' ? path : null;
+  };
 
   const onSetGrid = (grid: Grid) => {
     if (activeId) void run((s) => setGridInSession(s, activeId, grid));
@@ -655,6 +667,27 @@ export function App() {
     }
   };
 
+  const onExportObsidian = async () => {
+    if (!opened || !activeDoc || !assetLibrary) return;
+    try {
+      const { exportLeafletNote, notesTarget } = await import('../export/leafletNote');
+      const { rasterizeScene } = await import('../export/pngRaster');
+      const { session } = opened;
+      const files = await exportLeafletNote({
+        project: session.project,
+        map: activeDoc,
+        store: session.store,
+        ...notesTarget(session.project, createTauriStore, session.store),
+        rasterize: rasterizeScene,
+        library: assetLibrary,
+        assets: assetLibrary.assets,
+      });
+      setMessage(t('export.obsidianDone', { files: files.join(', ') }));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const onSave = useCallback(async () => {
     if (!opened) return;
     try {
@@ -728,6 +761,12 @@ export function App() {
         <button onClick={() => void onExportPng()} disabled={!opened || !activeDoc}>
           {t('export.png')}
         </button>
+        <button
+          onClick={() => void onExportObsidian()}
+          disabled={!opened || !activeDoc || !assetLibrary}
+        >
+          {t('export.obsidian')}
+        </button>
         <input
           type="number"
           min={1}
@@ -799,6 +838,13 @@ export function App() {
               readOnly={viewMode}
             />
             {!viewMode && activeDoc && <GridSettings grid={activeDoc.grid} onChange={onSetGrid} />}
+            {!viewMode && opened && (
+              <VaultSettings
+                vault={opened.session.project.vault}
+                onChange={onSetVault}
+                onPick={onPickVault}
+              />
+            )}
             {!viewMode && activeDoc && opened && level && activeDoc.kind === 'battlemap' && (
               <LevelSwitcher
                 levels={activeDoc.levels}

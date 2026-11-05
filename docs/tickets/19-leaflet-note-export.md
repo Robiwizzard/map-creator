@@ -1,22 +1,22 @@
 # 19: Leaflet / Obsidian note export per map
 
-Status: todo
+Status: done
 Depends on: 18
 
 ## Goal
 Exporting a map writes its player PNG and a Markdown note with a `leaflet` code block (inline markers linking to child-map notes) and a credits section into the configured Obsidian vault folder.
 
 ## Acceptance criteria
-- [ ] Project settings get a vault section: `vault.path` (folder picker) and `vault.notesFolder` (relative path). Without a vault, export goes to `<project>/exports/notes/`.
-- [ ] "Export to Obsidian" for the current map writes:
+- [x] Project settings get a vault section: `vault.path` (folder picker) and `vault.notesFolder` (relative path). Without a vault, export goes to `<project>/exports/notes/`.
+- [x] "Export to Obsidian" for the current map writes:
   - `<notesFolder>/Maps/<mapId>[-<levelId>].png` (player version from ticket 18)
   - `<notesFolder>/<Map Name>.md` containing a `leaflet` block with `id`, `image: [[<png>]]`, `bounds` matching the image pixel size, `height`, `minZoom`/`maxZoom`, `defaultZoom`, `unit` and `scale` from the map grid, and one `marker:` line per **player-visible** marker. A marker with a target map links to `[[<Target Map Name>]]`; a marker with only a note links to its note.
   - For battlemaps with several levels: one leaflet block per level under a `## <Level name>` heading.
   - A `## Credits` section from ticket 16 (player assets only).
   - A `Parent: [[<Parent Map Name>]]` line when the map has a parent.
-- [ ] GM-visible markers, GM notes and GM objects never appear in the note or the PNG.
-- [ ] Re-export overwrites the same files (no duplicates).
-- [ ] Vitest snapshot test of the generated Markdown for a map with player + GM markers, a child link and a note link.
+- [x] GM-visible markers, GM notes and GM objects never appear in the note or the PNG.
+- [x] Re-export overwrites the same files (no duplicates).
+- [x] Vitest snapshot test of the generated Markdown for a map with player + GM markers, a child link and a note link.
 
 ## Notes
 - Spec: §1 Obsidian ("Note per map with image + `leaflet` block (inline markers) + vault-aware marker links and stub notes. No plugin"), Phase 1 "Leaflet export".
