@@ -17,6 +17,18 @@ import {
 const ids = (s: { rootMap: { levels: { layers: { id: string }[] }[] } }) =>
   s.rootMap.levels[0].layers.map((l) => l.id);
 const SCALE = ['background', 'symbols', 'labels', 'markers', 'gm-notes'];
+const SETTLEMENT = [
+  'background',
+  'water',
+  'streets',
+  'blocks',
+  'walls',
+  'landmarks',
+  'symbols',
+  'labels',
+  'markers',
+  'gm-notes',
+];
 
 describe('layers', () => {
   it('creates base layers per kind with default visibility', async () => {
@@ -28,9 +40,10 @@ describe('layers', () => {
       'markers',
       'gm-notes',
     ]);
-    for (const kind of ['world', 'continent', 'settlement'] as const) {
+    for (const kind of ['world', 'continent'] as const) {
       expect(baseLayers(kind).map((l) => l.id)).toEqual(SCALE);
     }
+    expect(baseLayers('settlement').map((l) => l.id)).toEqual(SETTLEMENT);
     const layers = baseLayers('battlemap');
     expect(layers.find((l) => l.id === 'gm-notes')!.visibility).toBe('gm');
     expect(layers.filter((l) => l.id !== 'gm-notes').every((l) => l.visibility === 'player')).toBe(

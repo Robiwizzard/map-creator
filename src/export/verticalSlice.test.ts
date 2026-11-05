@@ -4,6 +4,8 @@ import { loadMap } from '../model/mapActions';
 import { openProject, serialize } from '../model/projectIO';
 import { MemoryProjectStore } from '../model/projectStore';
 import { exportLeafletNote } from './leafletNote';
+import { buildExportScene } from './pngScene';
+import { collectSettlement } from '../model/settlement';
 import { buildVerticalSlice, GM_SECRETS, type SliceImages } from './verticalSlice.fixture';
 
 // docs/sample-project/ is bundled by Vite: text files raw, PNGs as base64 data URLs.
@@ -120,5 +122,54 @@ describe('Phase 1 vertical slice: World -> Settlement -> Tavern', () => {
     }
     const { notes } = await exportAll(store);
     expectNoGmContent(notes);
+  });
+  it('exports the fixture settlement: player scene and note carry no GM settlement items', async () => {
+    const store = new MemoryProjectStore();
+    for (const [path, text] of Object.entries(texts)) {
+      store.files.set(path.slice(PREFIX.length), text);
+    }
+    for (const [path, url] of Object.entries(pngs)) {
+      store.binaries.set(path.slice(PREFIX.length), decode(url));
+    }
+    const session = await openProject(store);
+    const map = await loadMap(session, 'settlement');
+
+    const gm = collectSettlement(buildExportScene(map, undefined, true).layers);
+    expect(gm.walls).toHaveLength(1);
+    expect(gm.lots.length).toBeGreaterThan(0);
+    expect(gm.streets.some((x) => x.id === GM_SECRETS.settlementStreet)).toBe(true);
+    expect(gm.labels.some((x) => x.text === GM_SECRETS.settlementLabel)).toBe(true);
+
+    const player = buildExportScene(map, undefined, false);
+    const ps = collectSettlement(player.layers);
+    expect(ps.streets.map((x) => x.id)).not.toContain(GM_SECRETS.settlementStreet);
+    expect(ps.labels.map((x) => x.text)).not.toContain(GM_SECRETS.settlementLabel);
+    expect(ps.streets.length).toBe(gm.streets.length - 1);
+    expect(ps.labels.length).toBe(gm.labels.length - 1);
+    expect(JSON.stringify(player)).not.toContain(GM_SECRETS.settlementLabel);
+
+    // The Leaflet note path rasterises only the player scene.
+    const scenes: { kind?: string; json: string }[] = [];
+    await exportLeafletNote({
+      project: session.project,
+      map,
+      store,
+      outStore: store,
+      notesFolder: 'exports/notes',
+      rasterize: async (scene) => {
+        scenes.push({ kind: scene.kind, json: JSON.stringify(scene.layers) });
+        return new Uint8Array([137, 80, 78, 71]);
+      },
+      library: buildLibrary(await projectManifestSources(store)),
+    });
+    expect(scenes.length).toBeGreaterThan(0);
+    for (const sc of scenes) {
+      expect(sc.kind).toBe('settlement');
+      expect(sc.json).toContain('street-main');
+      expect(sc.json).not.toContain(GM_SECRETS.settlementStreet);
+      expect(sc.json).not.toContain(GM_SECRETS.settlementLabel);
+    }
+    const note = await store.readText('exports/notes/Settlement.md');
+    expect(note).not.toContain(GM_SECRETS.settlementLabel);
   });
 });

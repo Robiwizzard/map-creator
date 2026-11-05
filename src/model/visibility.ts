@@ -1,3 +1,4 @@
+import { filterSettlement } from './settlement';
 import type { Layer, MapDoc, Marker, Project } from './types';
 
 const isPlayer = (x: { visibility: string }) => x.visibility === 'player';
@@ -15,6 +16,7 @@ function filterLayer(layer: Layer): Layer {
   if (layer.objects) out.objects = layer.objects.filter(isPlayer);
   if (layer.lights) out.lights = layer.lights.filter(isPlayer);
   if (layer.notes) out.notes = layer.notes.filter(isPlayer);
+  if (layer.settlement) out.settlement = filterSettlement(layer.settlement);
   return out;
 }
 

@@ -27,6 +27,286 @@
           "visible": true
         },
         {
+          "id": "water",
+          "name": "Water",
+          "base": true,
+          "settlement": {
+            "rivers": [
+              {
+                "id": "river-1",
+                "points": [
+                  [-50, 28],
+                  [-20, 26],
+                  [0, 30],
+                  [25, 27],
+                  [50, 31]
+                ],
+                "visibility": "player",
+                "width": 2
+              }
+            ],
+            "waterBodies": [
+              {
+                "id": "lake-1",
+                "kind": "lake",
+                "points": [
+                  [34, -12],
+                  [44, -14],
+                  [46, -4],
+                  [38, 0],
+                  [33, -5]
+                ],
+                "visibility": "player"
+              }
+            ]
+          },
+          "type": "water",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "streets",
+          "name": "Streets",
+          "base": true,
+          "settlement": {
+            "streets": [
+              {
+                "id": "street-main",
+                "class": "main",
+                "points": [
+                  [0, 20],
+                  [0, 4],
+                  [0, -20]
+                ],
+                "visibility": "player",
+                "width": 0.9
+              },
+              {
+                "id": "street-cross",
+                "class": "street",
+                "points": [
+                  [-30, 2],
+                  [-12, 2],
+                  [12, 2],
+                  [30, 2]
+                ],
+                "visibility": "player",
+                "width": 0.6
+              },
+              {
+                "id": "street-alley",
+                "class": "alley",
+                "points": [
+                  [-10, -2],
+                  [-10, 6]
+                ],
+                "visibility": "player",
+                "width": 0.3
+              },
+              {
+                "id": "secret-tunnel",
+                "class": "alley",
+                "points": [
+                  [8, 6],
+                  [8, 24]
+                ],
+                "visibility": "gm",
+                "width": 0.3
+              }
+            ]
+          },
+          "type": "streets",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "blocks",
+          "name": "Blocks",
+          "base": true,
+          "settlement": {
+            "blocks": [
+              {
+                "id": "block-1",
+                "points": [
+                  [-26, -16],
+                  [-4, -16],
+                  [-4, -2],
+                  [-26, -2]
+                ],
+                "visibility": "player"
+              },
+              {
+                "id": "block-2",
+                "points": [
+                  [4, -16],
+                  [26, -16],
+                  [26, -2],
+                  [4, -2]
+                ],
+                "visibility": "player"
+              },
+              {
+                "id": "block-3",
+                "points": [
+                  [-26, 6],
+                  [-4, 6],
+                  [-4, 16],
+                  [-26, 16]
+                ],
+                "visibility": "player"
+              }
+            ],
+            "lots": [
+              {
+                "id": "lot-1",
+                "blockId": "block-1",
+                "buildingType": "house",
+                "points": [
+                  [-26, -16],
+                  [-15, -16],
+                  [-15, -2],
+                  [-26, -2]
+                ],
+                "visibility": "player"
+              },
+              {
+                "id": "lot-2",
+                "blockId": "block-1",
+                "buildingType": "smithy",
+                "points": [
+                  [-15, -16],
+                  [-4, -16],
+                  [-4, -2],
+                  [-15, -2]
+                ],
+                "visibility": "player"
+              },
+              {
+                "id": "lot-3",
+                "blockId": "block-2",
+                "buildingType": "house",
+                "points": [
+                  [4, -16],
+                  [15, -16],
+                  [15, -2],
+                  [4, -2]
+                ],
+                "visibility": "player"
+              },
+              {
+                "id": "lot-4",
+                "blockId": "block-2",
+                "buildingType": "tavern",
+                "points": [
+                  [15, -16],
+                  [26, -16],
+                  [26, -2],
+                  [15, -2]
+                ],
+                "visibility": "player"
+              },
+              {
+                "id": "lot-5",
+                "blockId": "block-3",
+                "buildingType": "house",
+                "points": [
+                  [-26, 6],
+                  [-4, 6],
+                  [-4, 16],
+                  [-26, 16]
+                ],
+                "visibility": "player"
+              }
+            ]
+          },
+          "type": "blocks",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "walls",
+          "name": "Walls",
+          "base": true,
+          "settlement": {
+            "gates": [
+              {
+                "id": "gate-south",
+                "pos": [0, 20],
+                "roadId": "street-main",
+                "visibility": "player",
+                "wallId": "wall-1"
+              },
+              {
+                "id": "gate-west",
+                "pos": [-30, 2],
+                "roadId": "street-cross",
+                "visibility": "player",
+                "wallId": "wall-1"
+              }
+            ],
+            "walls": [
+              {
+                "id": "wall-1",
+                "closed": true,
+                "points": [
+                  [-30, -20],
+                  [30, -20],
+                  [30, 20],
+                  [-30, 20]
+                ],
+                "towers": [
+                  [-30, -20],
+                  [30, -20],
+                  [30, 20],
+                  [-30, 20]
+                ],
+                "visibility": "player"
+              }
+            ]
+          },
+          "type": "walls",
+          "visibility": "player",
+          "visible": true
+        },
+        {
+          "id": "landmarks",
+          "name": "Landmarks",
+          "base": true,
+          "settlement": {
+            "landmarks": [
+              {
+                "id": "plaza-1",
+                "name": "Market Square",
+                "points": [
+                  [-3, 3],
+                  [3, 3],
+                  [3, 9],
+                  [-3, 9]
+                ],
+                "pos": [0, 6],
+                "type": "plaza",
+                "visibility": "player"
+              },
+              {
+                "id": "temple-1",
+                "name": "Temple",
+                "pos": [20, 10],
+                "type": "temple",
+                "visibility": "player"
+              },
+              {
+                "id": "well-1",
+                "pos": [-8, 10],
+                "type": "well",
+                "visibility": "player"
+              }
+            ]
+          },
+          "type": "landmarks",
+          "visibility": "player",
+          "visible": true
+        },
+        {
           "id": "symbols",
           "name": "Symbols",
           "base": true,
@@ -38,6 +318,34 @@
           "id": "labels",
           "name": "Labels",
           "base": true,
+          "settlement": {
+            "labels": [
+              {
+                "id": "label-town",
+                "angle": 0,
+                "pos": [0, -22.5],
+                "size": 1.4,
+                "text": "Hollowbrook",
+                "visibility": "player"
+              },
+              {
+                "id": "label-river",
+                "angle": -4,
+                "pos": [-30, 24.5],
+                "size": 0.9,
+                "text": "River Mere",
+                "visibility": "player"
+              },
+              {
+                "id": "label-gm",
+                "angle": 0,
+                "pos": [18, 20],
+                "size": 0.6,
+                "text": "Thieves Guild Hideout",
+                "visibility": "gm"
+              }
+            ]
+          },
           "type": "labels",
           "visibility": "player",
           "visible": true

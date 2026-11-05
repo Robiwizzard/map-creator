@@ -1,5 +1,7 @@
 /** Core data model, spec §2.3. Positions are in grid-cell units (floats). */
 
+import type { SettlementContent } from './settlement';
+
 export const PROJECT_VERSION = 1;
 
 export type Visibility = 'gm' | 'player';
@@ -50,6 +52,10 @@ export type LayerType =
   | 'background'
   | 'symbols'
   | 'labels'
+  | 'water'
+  | 'streets'
+  | 'blocks'
+  | 'landmarks'
   | 'custom';
 
 /** What fills a painted floor cell: a colour, or (once the asset library exists) an asset. */
@@ -144,6 +150,8 @@ export interface Layer {
   lights?: Light[];
   /** GM-notes layer (and custom layers): sticky text notes. */
   notes?: GmNote[];
+  /** Settlement maps: streets, blocks, lots, walls, gates, landmarks, water and labels. */
+  settlement?: SettlementContent;
 }
 
 export interface Level {

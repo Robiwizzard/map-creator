@@ -7,6 +7,7 @@ import {
   TilingSprite,
   autoDetectRenderer,
 } from 'pixi.js';
+import { buildSettlement } from '../render/settlementGraphics';
 import { INK_THEME, usesInkTheme } from '../render/themes/ink';
 import { rasterizeSvg, rasterSizeFor } from '../render/crispness';
 import { isSvgFile } from '../render/svgTextures';
@@ -129,6 +130,7 @@ export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, asse
   }
   world.addChild(
     ...buildFloor(scene.layers, scene.grid, assets, getTexture),
+    buildSettlement(scene.layers),
     buildObjects(scene.layers, assets, getTexture, scene.kind),
     buildLights(scene.layers),
     buildWalls(scene.layers, undefined, assets, getTexture),

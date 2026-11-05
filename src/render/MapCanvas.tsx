@@ -9,6 +9,7 @@ import {
   Texture,
   TilingSprite,
 } from 'pixi.js';
+import { buildSettlement } from './settlementGraphics';
 import { INK_THEME, inkTint, usesInkTheme } from './themes/ink';
 import { rasterizeSvg, rasterSizeFor } from './crispness';
 import { isSvgFile, SvgTextureCache } from './svgTextures';
@@ -788,6 +789,7 @@ export function MapCanvas({
       const belowFloor = new Container();
       belowFloor.alpha = 0.3;
       const floor = new Container();
+      const settlementLayer = new Container();
       const preview = new Graphics();
       const areaGfx = new Graphics();
       const walls = new Container();
@@ -801,6 +803,7 @@ export function MapCanvas({
         bgSprite,
         belowFloor,
         floor,
+        settlementLayer,
         objectsLayer,
         lightsLayer,
         walls,
@@ -837,6 +840,8 @@ export function MapCanvas({
         const as = latest.current.assets;
         belowFloor.addChild(...buildFloor(latest.current.belowLayers, g, as, tex));
         floor.addChild(...buildFloor(latest.current.layers, g, as, tex));
+        settlementLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+        settlementLayer.addChild(buildSettlement(latest.current.layers));
         objectsLayer.removeChildren().forEach((c) => c.destroy());
         objectsLayer.addChild(buildObjects(latest.current.layers, as, tex, latest.current.kind));
         lightsLayer.removeChildren().forEach((c) => c.destroy());

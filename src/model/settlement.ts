@@ -1,0 +1,237 @@
+import type { Layer, Visibility } from './types';
+
+/**
+ * Settlement map data (ticket 37). Items live on the level's layers like walls and objects do
+ * (`Layer.settlement`), so layer visibility, GM layers, `layerItemCount`, `filterForPlayer` and
+ * the parent-changed tracker treat them the same way. Positions are in grid-cell units.
+ * Base layer for each kind: water -> `water`, streets -> `streets`, blocks and lots -> `blocks`,
+ * walls and gates -> `walls`, landmarks -> `landmarks`, labels -> `labels`.
+ */
+
+type Pt = [number, number];
+
+/** A city wall (polyline, or polygon when closed) with towers at the given points. */
+export interface SettlementWall {
+  id: string;
+  points: Pt[];
+  closed: boolean;
+  /** Tower positions, usually on the wall line. */
+  towers: Pt[];
+  visibility: Visibility;
+}
+
+/** A gate: a point on a wall, linked to the road that passes through it. */
+export interface Gate {
+  id: string;
+  wallId: string;
+  pos: Pt;
+  roadId?: string;
+  visibility: Visibility;
+}
+
+export type StreetClass = 'main' | 'street' | 'alley';
+
+export interface Street {
+  id: string;
+  points: Pt[];
+  /** Width in cells. */
+  width: number;
+  class: StreetClass;
+  visibility: Visibility;
+}
+
+export interface Block {
+  id: string;
+  points: Pt[];
+  visibility: Visibility;
+}
+
+export interface Lot {
+  id: string;
+  points: Pt[];
+  buildingType: string;
+  blockId: string;
+  visibility: Visibility;
+}
+
+export type LandmarkType = 'plaza' | 'temple' | 'citadel' | 'market' | 'well' | 'other';
+
+/** A landmark: a point (`pos`) and/or an outline (`points`, e.g. a plaza). */
+export interface Landmark {
+  id: string;
+  type: LandmarkType;
+  name?: string;
+  pos?: Pt;
+  points?: Pt[];
+  visibility: Visibility;
+}
+
+export interface River {
+  id: string;
+  points: Pt[];
+  width: number;
+  visibility: Visibility;
+}
+
+/** A coast or lake polygon. */
+export interface WaterBody {
+  id: string;
+  kind: 'coast' | 'lake';
+  points: Pt[];
+  visibility: Visibility;
+}
+
+export interface SettlementLabel {
+  id: string;
+  text: string;
+  pos: Pt;
+  /** Degrees, clockwise. */
+  angle: number;
+  /** Text height in cells. */
+  size: number;
+  visibility: Visibility;
+}
+
+export interface SettlementContent {
+  walls?: SettlementWall[];
+  gates?: Gate[];
+  streets?: Street[];
+  blocks?: Block[];
+  lots?: Lot[];
+  landmarks?: Landmark[];
+  rivers?: River[];
+  waterBodies?: WaterBody[];
+  labels?: SettlementLabel[];
+}
+
+export type SettlementItem = {
+  [K in keyof SettlementContent]-?: NonNullable<SettlementContent[K]>[number];
+}[keyof SettlementContent];
+
+export const SETTLEMENT_KEYS = [
+  'walls',
+  'gates',
+  'streets',
+  'blocks',
+  'lots',
+  'landmarks',
+  'rivers',
+  'waterBodies',
+  'labels',
+] as const satisfies readonly (keyof SettlementContent)[];
+
+export const DEFAULT_STREET_WIDTH: Record<StreetClass, number> = {
+  main: 0.9,
+  street: 0.6,
+  alley: 0.3,
+};
+
+/** Number of settlement items stored in a layer. */
+export function settlementItemCount(layer: Layer): number {
+  const s = layer.settlement;
+  return s ? SETTLEMENT_KEYS.reduce((n, k) => n + (s[k]?.length ?? 0), 0) : 0;
+}
+
+/** All settlement content of the visible layers, merged. */
+export function collectSettlement(layers: Layer[] | undefined): Required<SettlementContent> {
+  const out: Required<SettlementContent> = {
+    walls: [],
+    gates: [],
+    streets: [],
+    blocks: [],
+    lots: [],
+    landmarks: [],
+    rivers: [],
+    waterBodies: [],
+    labels: [],
+  };
+  for (const l of layers ?? []) {
+    if (l.visible === false || !l.settlement) continue;
+    for (const k of SETTLEMENT_KEYS) (out[k] as unknown[]).push(...(l.settlement[k] ?? []));
+  }
+  return out;
+}
+
+/** Every point of an item, for bounds and change tracking. */
+export function itemPoints(item: SettlementItem): Pt[] {
+  const it = item as { points?: Pt[]; towers?: Pt[]; pos?: Pt };
+  return [...(it.points ?? []), ...(it.towers ?? []), ...(it.pos ? [it.pos] : [])];
+}
+
+/** Player view of one layer's settlement content: every `gm` item is removed. */
+export function filterSettlement(s: SettlementContent): SettlementContent {
+  const out: SettlementContent = {};
+  for (const k of SETTLEMENT_KEYS) {
+    const items = s[k] as { visibility: Visibility }[] | undefined;
+    if (items) (out as Record<string, unknown>)[k] = items.filter((x) => x.visibility === 'player');
+  }
+  // Dependents of a removed item go with it.
+  if (out.walls && s.gates) {
+    const ids = new Set(out.walls.map((w) => w.id));
+    out.gates = out.gates!.filter((g) => ids.has(g.wallId));
+  }
+  if (out.blocks && s.lots) {
+    const hidden = new Set(
+      (s.blocks ?? []).filter((b) => b.visibility !== 'player').map((b) => b.id),
+    );
+    out.lots = out.lots!.filter((l) => !hidden.has(l.blockId));
+  }
+  return out;
+}
+
+/**
+ * Line segments of parallel hatch lines through a polygon. `angle` is in degrees; lines are
+ * `spacing` cells apart. Used for hatched lots and water ripples.
+ */
+export function hatchSegments(
+  poly: Pt[],
+  spacing: number,
+  angle = 45,
+): [number, number, number, number][] {
+  if (poly.length < 3 || spacing <= 0) return [];
+  const a = (angle * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  // Rotate so hatch lines are horizontal in (u, v).
+  const rot = poly.map(([x, y]): Pt => [x * cos + y * sin, -x * sin + y * cos]);
+  const vs = rot.map((p) => p[1]);
+  const out: [number, number, number, number][] = [];
+  const start = Math.ceil(Math.min(...vs) / spacing) * spacing;
+  for (let v = start; v < Math.max(...vs); v += spacing) {
+    const us: number[] = [];
+    for (let i = 0; i < rot.length; i++) {
+      const [u1, v1] = rot[i];
+      const [u2, v2] = rot[(i + 1) % rot.length];
+      if (v1 > v !== v2 > v) us.push(u1 + ((v - v1) / (v2 - v1)) * (u2 - u1));
+    }
+    us.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < us.length; i += 2) {
+      const [x1, y1] = [us[i] * cos - v * sin, us[i] * sin + v * cos];
+      const [x2, y2] = [us[i + 1] * cos - v * sin, us[i + 1] * sin + v * cos];
+      out.push([x1, y1, x2, y2]);
+    }
+  }
+  return out;
+}
+
+/** Point on the wall nearest `p` and the wall's direction there (unit vector). */
+export function nearestWallDirection(wall: SettlementWall, p: Pt): { at: Pt; dir: Pt } | null {
+  const n = wall.points.length;
+  if (n < 2) return null;
+  const count = wall.closed && n > 2 ? n : n - 1;
+  let best: { at: Pt; dir: Pt; d: number } | null = null;
+  for (let i = 0; i < count; i++) {
+    const a = wall.points[i];
+    const b = wall.points[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    const raw = len2 === 0 ? 0 : ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2;
+    const t = Math.max(0, Math.min(1, raw));
+    const at: Pt = [a[0] + dx * t, a[1] + dy * t];
+    const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
+    const len = Math.sqrt(len2) || 1;
+    if (!best || d < best.d) best = { at, dir: [dx / len, dy / len], d };
+  }
+  return best && { at: best.at, dir: best.dir };
+}

@@ -1,4 +1,5 @@
 import { cellCorners, type Bounds } from '../editor/grid';
+import { itemPoints, SETTLEMENT_KEYS, type SettlementItem } from './settlement';
 import type { ProjectSession } from './projectIO';
 import type { MapDoc, Marker } from './types';
 
@@ -90,6 +91,14 @@ function snapshot(doc: MapDoc): Snapshot {
           sig: JSON.stringify([l, vis]),
           rect: around(l.pos, l.radius),
         });
+      for (const k of SETTLEMENT_KEYS)
+        for (const item of (ly.settlement?.[k] ?? []) as (SettlementItem & { id: string })[]) {
+          const pts = itemPoints(item);
+          items.set(`${base}/settlement/${k}/${item.id}`, {
+            sig: JSON.stringify([item, vis]),
+            rect: pts.length ? rectOf(pts, 1) : EVERYTHING,
+          });
+        }
       for (const n of ly.notes ?? [])
         items.set(`${base}/note/${n.id}`, {
           sig: JSON.stringify([n, vis]),

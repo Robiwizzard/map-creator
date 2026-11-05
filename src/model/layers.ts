@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import type { Command } from './commands';
 import { loadMap } from './mapActions';
+import { settlementItemCount } from './settlement';
 import { ProjectError, type ProjectSession } from './projectIO';
 import type { Layer, LayerType, Level, MapDoc, MapKind, Visibility } from './types';
 
@@ -9,6 +10,18 @@ const BATTLEMAP_LAYERS: LayerType[] = [
   'walls',
   'objects',
   'lights',
+  'markers',
+  'gm-notes',
+];
+const SETTLEMENT_LAYERS: LayerType[] = [
+  'background',
+  'water',
+  'streets',
+  'blocks',
+  'walls',
+  'landmarks',
+  'symbols',
+  'labels',
   'markers',
   'gm-notes',
 ];
@@ -27,7 +40,31 @@ function baseLayer(type: LayerType): Layer {
 
 /** Fixed base layers for a new map of this kind, bottom to top. */
 export function baseLayers(kind: MapKind): Layer[] {
-  return (kind === 'battlemap' ? BATTLEMAP_LAYERS : SCALE_LAYERS).map(baseLayer);
+  const types =
+    kind === 'battlemap'
+      ? BATTLEMAP_LAYERS
+      : kind === 'settlement'
+        ? SETTLEMENT_LAYERS
+        : SCALE_LAYERS;
+  return types.map(baseLayer);
+}
+
+/** Maps saved before the settlement layers existed: insert them at their place in the stack. */
+function addMissingBaseLayers(level: Level): void {
+  const order = baseLayers('settlement');
+  for (const [i, base] of order.entries()) {
+    if (level.layers.some((l) => l.base && l.type === base.type)) continue;
+    // Insert after the nearest preceding base layer that exists, else at the bottom.
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const k = level.layers.findIndex((l) => l.base && l.type === order[j].type);
+      if (k >= 0) {
+        at = k + 1;
+        break;
+      }
+    }
+    level.layers.splice(at, 0, base);
+  }
 }
 
 /** Fill in base layers and defaults on maps saved before layers existed. */
@@ -37,6 +74,7 @@ export function ensureLayers(doc: MapDoc): MapDoc {
       level.layers = baseLayers(doc.kind);
       continue;
     }
+    if (doc.kind === 'settlement') addMissingBaseLayers(level);
     for (const l of level.layers) {
       l.visible ??= true;
       l.base ??= false;
@@ -93,7 +131,8 @@ export function layerItemCount(doc: MapDoc, layerId: string, levelId?: string): 
         (layer.openings?.length ?? 0) +
         (layer.objects?.length ?? 0) +
         (layer.lights?.length ?? 0) +
-        (layer.notes?.length ?? 0);
+        (layer.notes?.length ?? 0) +
+        settlementItemCount(layer);
   }
   return count;
 }

@@ -3,6 +3,12 @@ import { objectCorners } from '../editor/selection';
 import { parseCellKey } from '../editor/floor';
 import { collectLights } from '../model/lights';
 import { collectObjects } from '../model/objects';
+import {
+  collectSettlement,
+  itemPoints,
+  SETTLEMENT_KEYS,
+  type SettlementItem,
+} from '../model/settlement';
 import { collectWalls } from '../model/walls';
 import { filterForPlayer } from '../model/visibility';
 import { readImageSize } from '../model/background';
@@ -88,6 +94,10 @@ export function sceneBounds(
       }
     }
   }
+  const settlement = collectSettlement(layers);
+  for (const k of SETTLEMENT_KEYS)
+    for (const item of settlement[k] as SettlementItem[])
+      for (const [x, y] of itemPoints(item)) add(x, y);
   const { walls } = collectWalls(layers);
   for (const w of walls) for (const [x, y] of w.points) add(x, y);
   for (const o of collectObjects(layers))
