@@ -61,6 +61,10 @@ async function preloadTextures(
       const a = 'assetId' in cell.fill ? assets?.get(cell.fill.assetId) : undefined;
       if (a) wanted.set(`${a.id}|${a.file}`, [a, a.file]);
     }
+    for (const w of layer.walls ?? []) {
+      const a = w.textureId ? assets?.get(w.textureId) : undefined;
+      if (a) wanted.set(`${a.id}|${a.file}`, [a, a.file]);
+    }
     for (const o of layer.objects ?? []) {
       const a = assets?.get(o.assetId);
       if (a) {
@@ -127,7 +131,7 @@ export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, asse
     ...buildFloor(scene.layers, scene.grid, assets, getTexture),
     buildObjects(scene.layers, assets, getTexture, scene.kind),
     buildLights(scene.layers),
-    buildWalls(scene.layers),
+    buildWalls(scene.layers, undefined, assets, getTexture),
     // Markers are not baked in (Leaflet shows them); only GM notes, which players never get.
     buildMarkers([], scene.layers, scene.kind),
   );

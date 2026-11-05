@@ -24,11 +24,13 @@ import { AssetImportPanel } from './AssetImportPanel';
 import { loadAssetLibrary, type AssetLibrary } from '../assets/library';
 import { LevelSwitcher } from './LevelSwitcher';
 import { FloorPanel, type FloorMode } from './FloorPanel';
+import { wallTextureAssets } from '../assets/wallTextures';
 import { WallPanel, type WallMode } from './WallPanel';
 import {
   collectWalls,
   addOpeningCommand,
   addWallCommand,
+  setWallTextureCommand,
   deleteWallCommand,
   deleteWallsCommand,
   moveVertexCommand,
@@ -155,6 +157,7 @@ export function App() {
   const [markerMode, setMarkerMode] = useState<MarkerMode>('off');
   const [wallMode, setWallMode] = useState<WallMode>('off');
   const [wallClosed, setWallClosed] = useState(false);
+  const [wallTextureId, setWallTextureId] = useState('');
   const [openingKind, setOpeningKind] = useState<OpeningKind>('door');
   const [rev, setRev] = useState(0);
   const [viewMode, setViewMode] = useState(false);
@@ -340,6 +343,15 @@ export function App() {
     const ids = new Set(idsOfKind(validSelection, 'note'));
     return collectNotes(levelLayers).filter((n) => ids.has(n.id));
   }, [validSelection, levelLayers]);
+  const wallTextures = useMemo(
+    () =>
+      assetLibrary
+        ? wallTextureAssets(assetLibrary.assets.values()).map((a) => ({ id: a.id, name: a.id }))
+        : [],
+    [assetLibrary],
+  );
+  const selectedWallTexture =
+    collectWalls(levelLayers).walls.find((w) => w.id === selectedWall)?.textureId ?? '';
   const wallTool =
     activeDoc?.kind === 'battlemap' && wallMode !== 'off'
       ? { mode: wallMode, closed: wallClosed }
@@ -350,11 +362,22 @@ export function App() {
       await runWallInSession(s, activeId, { levelId, activeLayerId }, build);
     });
   };
+  const onWallTexture = (id: string) => {
+    if (wallMode === 'select' && selectedWall && opened) {
+      wallOp((d, w) =>
+        setWallTextureCommand(opened.session, d, {
+          ...w,
+          wallId: selectedWall,
+          textureId: id || undefined,
+        }),
+      );
+    } else setWallTextureId(id);
+  };
   const onWallDraw = (points: [number, number][], closed: boolean) => {
     if (!activeId) return;
     void run(async (s) => {
       const cmd = await runWallInSession(s, activeId, { levelId, activeLayerId }, (d, w) =>
-        addWallCommand(s, d, { ...w, points, closed }),
+        addWallCommand(s, d, { ...w, points, closed, textureId: wallTextureId || undefined }),
       );
       setSelectedWall(cmd.wallId);
     });
@@ -943,6 +966,9 @@ export function App() {
                 closed={wallClosed}
                 kind={openingKind}
                 hasSelection={!!selectedWall}
+                textures={wallTextures}
+                textureId={wallMode === 'select' ? selectedWallTexture : wallTextureId}
+                onTexture={onWallTexture}
                 onMode={(m) => {
                   setWallMode(m);
                   if (m !== 'off') {

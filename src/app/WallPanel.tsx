@@ -9,6 +9,11 @@ interface Props {
   closed: boolean;
   kind: OpeningKind;
   hasSelection: boolean;
+  /** Wall-texture styles to choose from (category "wall" assets). */
+  textures: { id: string; name: string }[];
+  /** Style for new walls (wall mode) or of the selected wall (select mode); '' is plain. */
+  textureId: string;
+  onTexture: (textureId: string) => void;
   onMode: (mode: WallMode) => void;
   onClosed: (closed: boolean) => void;
   onKind: (kind: OpeningKind) => void;
@@ -43,6 +48,19 @@ export function WallPanel(p: Props) {
           </div>
           <small>{t('walls.hint')}</small>
         </>
+      )}
+      {(p.mode === 'wall' || (p.mode === 'select' && p.hasSelection)) && (
+        <label className="floor-row">
+          {t('walls.texture')}
+          <select value={p.textureId} onChange={(e) => p.onTexture(e.target.value)}>
+            <option value="">{t('walls.texture.plain')}</option>
+            {p.textures.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {p.mode === 'opening' && (
         <div className="floor-row">

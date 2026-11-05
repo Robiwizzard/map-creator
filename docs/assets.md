@@ -30,3 +30,7 @@ Optional: `tags`, `biomes`, `cultures`, `footprint`, `variants`, `notes`, and fo
 
 The script imports TypeScript directly, so it needs Node 22.18+ (type stripping; developed on 24).
 Only `content/` is checked; bring-your-own project assets are validated when loaded.
+
+## Normalising a pack's pixel scale
+
+`npm run normalize-assets -- <pack> [--px 70] [--dry-run]` rescales every PNG in `content/<pack>/` (entry `file` and `variants`) from the entry's `pxPerCell` to the target (default 70) and rewrites `pxPerCell` and `footprint` in the manifest. Set the entries' `pxPerCell` to the real source resolution first.

@@ -215,7 +215,13 @@ function allIds(doc: MapDoc, pick: (l: Layer) => { id: string }[] | undefined): 
 export function addWallCommand(
   session: ProjectSession,
   doc: MapDoc,
-  opts: Where & { points: Pt[]; closed?: boolean; thickness?: number; visibility?: Visibility },
+  opts: Where & {
+    points: Pt[];
+    closed?: boolean;
+    thickness?: number;
+    visibility?: Visibility;
+    textureId?: string;
+  },
 ): Command & { wallId: string } {
   if (opts.points.length < 2) throw new ProjectError(t('walls.error.points'));
   const wall: Wall = {
@@ -227,6 +233,7 @@ export function addWallCommand(
     closed: !!opts.closed && opts.points.length > 2,
     thickness: opts.thickness ?? DEFAULT_WALL_THICKNESS,
     style: 'solid',
+    ...(opts.textureId ? { textureId: opts.textureId } : {}),
     visibility: opts.visibility ?? 'player',
   };
   const cmd = wallCommand(session, doc, opts, t('history.addWall'), (d) => ({
@@ -234,6 +241,24 @@ export function addWallCommand(
     openings: d.openings,
   }));
   return Object.assign(cmd, { wallId: wall.id });
+}
+
+/** Set (or clear, with `undefined`) the wall-texture style of one wall; undoable. */
+export function setWallTextureCommand(
+  session: ProjectSession,
+  doc: MapDoc,
+  opts: Where & { wallId: string; textureId: string | undefined },
+): Command {
+  const where = { ...opts, layerId: wallLayerId(doc, opts, opts.wallId) };
+  return wallCommand(session, doc, where, t('history.wallTexture'), (d) => ({
+    walls: d.walls.map((w) => {
+      if (w.id !== opts.wallId) return w;
+      const next: Wall = { ...w, textureId: opts.textureId };
+      if (!opts.textureId) delete next.textureId;
+      return next;
+    }),
+    openings: d.openings,
+  }));
 }
 
 /** Delete a wall together with its openings (both come back on undo). */

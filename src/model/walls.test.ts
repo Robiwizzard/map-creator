@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryProjectStore } from './projectStore';
-import { createProject } from './projectIO';
-import { createMap, redoActive, undoActive } from './mapActions';
+import { createProject, openProject } from './projectIO';
+import { createMap, loadMap, redoActive, undoActive } from './mapActions';
 import { addLayerInSession, layerItemCount } from './layers';
 import {
   addOpeningCommand,
@@ -9,6 +9,7 @@ import {
   deleteWallCommand,
   deleteWallsCommand,
   moveVertexCommand,
+  setWallTextureCommand,
   runWallInSession,
   wallSpans,
 } from './walls';
@@ -166,5 +167,28 @@ describe('walls and openings', () => {
         [4, 0],
       ],
     ]);
+  });
+
+  it('sets a wall texture via add and set commands, undoable and surviving reload', async () => {
+    const { s, id, layer } = await setup();
+    await runWallInSession(s, id, {}, (d, w) =>
+      addWallCommand(s, d, { ...w, points: L, textureId: 'wall-stone-01' }),
+    );
+    expect(layer().walls![0].textureId).toBe('wall-stone-01');
+    const wallId = layer().walls![0].id;
+    await runWallInSession(s, id, {}, (d, w) =>
+      setWallTextureCommand(s, d, { ...w, wallId, textureId: 'wall-wood-01' }),
+    );
+    expect(layer().walls![0].textureId).toBe('wall-wood-01');
+    const reloaded = await loadMap(await openProject(s.store), id);
+    expect(reloaded.levels[0].layers.find((l) => l.id === 'walls')!.walls![0].textureId).toBe(
+      'wall-wood-01',
+    );
+    undoActive(s, id);
+    expect(layer().walls![0].textureId).toBe('wall-stone-01');
+    await runWallInSession(s, id, {}, (d, w) =>
+      setWallTextureCommand(s, d, { ...w, wallId, textureId: undefined }),
+    );
+    expect(layer().walls![0].textureId).toBeUndefined();
   });
 });

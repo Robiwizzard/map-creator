@@ -20,6 +20,7 @@ Source: D:\Projects\ai-help\map-creator-plan.md
 ## Human tasks (not implementable by the agent)
 
 - Buy the 2-Minute Tabletop Furniture Map Assets Pack ($5) and supply the files before ticket 24. Decide the remaining $25 after ticket 27's gap report (§4.3).
+- Supply the 2-Minute Tabletop pack (deferred from ticket 24), then run `npm run normalize-assets -- 2mt-core` on it (write its manifest first: CC-BY-NC-4.0, author "2-Minute Tabletop"; set each entry's `pxPerCell` to the source resolution).
 - Email 2-Minute Tabletop to confirm that a free, tip-only app is fine under their NC terms (§4.1, §8). This is needed before release (ticket 62).
 - Check the license of Azgaar's name lists and of Azgaar icons without a license note (§8). Tickets 23 and 54 exclude them until then.
 - Verify the license and attribution text of each CC BY gap-filler source (§4.2, §8). Ticket 24 records what is supplied.

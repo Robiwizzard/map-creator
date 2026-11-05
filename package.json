@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "validate-assets": "node scripts/validate-assets.mjs",
-    "test": "node scripts/validate-assets.mjs && vitest run"
+    "test": "node scripts/validate-assets.mjs && vitest run",
+    "normalize-assets": "node scripts/normalize-assets.mjs",
+    "make-battlemap-set": "node scripts/make-battlemap-set.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

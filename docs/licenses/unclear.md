@@ -13,3 +13,10 @@ Nothing listed here ships in `content/`. Resolve each item (human check, spec §
 - **Azgaar goods icons not curated**: the other goods icons carry CC0/CC BY notes but are not map symbols; only a subset was taken. Horse ("Horse from GB road sign") was skipped because its note does not name the author.
 - **Azgaar name lists**: unrelated to this ticket (ticket 54).
 - **game-icons.net icons by authors other than Lorc and Delapouite**: not used. Viscious Speed and Zeromancer are marked CC0 in the archive, the other contributors CC BY 3.0, but only Lorc and Delapouite were checked and used.
+
+## Ticket 24 (painterly battlemap set)
+
+- **Angry Golem Games**: named in spec §4.2 as a CC BY gap-filler. No itch.io page or website could be found or resolved (`angrygolemgames.itch.io` 404, two guessed domains do not exist, searches found nothing). Nothing downloaded.
+- **DaeDae**: `daedae.itch.io` redirects to `annegore.itch.io`, a different creator's page; ownership and license of anything there are unverified. Nothing downloaded.
+- **Axebane Games, "Free! Fantasy Stock Art"** (https://axebane.itch.io/free-fantasy-stock-art): the page states CC BY 4.0 (Daniel F. Walthall), but the 74 images are side-view hand-drawn items (weapons, potions, scrolls), not top-down battlemap assets, and the download goes through itch.io's name-your-own-price purchase flow. Not downloaded. Could be added as inventory icons later after a human check.
+- **2-Minute Tabletop** (`2mt-core`, CC BY-NC 4.0): not bought, nothing shipped. Human task.

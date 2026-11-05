@@ -67,6 +67,8 @@ export interface Wall {
   closed: boolean;
   thickness: number;
   style: WallStyle;
+  /** Optional wall-texture style: id of an asset with category "wall" (ticket 24). */
+  textureId?: string;
   visibility: Visibility;
 }
 

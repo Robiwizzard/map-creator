@@ -129,12 +129,29 @@ interface Props {
 const WALL_COLOR = 0x2b2620;
 
 /** Walls (thick dark strokes with gaps), door/window symbols and selection handles. */
-export function buildWalls(layers: Layer[] | undefined, selectedId?: string | null): Graphics {
+export function buildWalls(
+  layers: Layer[] | undefined,
+  selectedId?: string | null,
+  assets?: Map<string, LibraryAsset>,
+  getTexture?: TextureGetter,
+): Graphics {
   const g = new Graphics();
   const { walls, openings } = collectWalls(layers);
   for (const w of walls) {
     for (const [a, b] of wallSpans(w, openings)) g.moveTo(a[0], a[1]).lineTo(b[0], b[1]);
-    g.stroke({ width: w.thickness, color: WALL_COLOR, cap: 'round', join: 'round' });
+    const asset = w.textureId ? assets?.get(w.textureId) : undefined;
+    const tex = asset && getTexture ? getTexture(asset, asset.file) : undefined;
+    if (asset && tex) {
+      // Tiled along the wall at pxPerCell scale; the dark stroke is the fallback while loading.
+      g.stroke({
+        width: w.thickness,
+        texture: tex,
+        textureSpace: 'global',
+        matrix: new Matrix().scale(1 / asset.pxPerCell, 1 / asset.pxPerCell),
+        cap: 'round',
+        join: 'round',
+      });
+    } else g.stroke({ width: w.thickness, color: WALL_COLOR, cap: 'round', join: 'round' });
   }
   const byId = new Map<string, Wall>(walls.map((w) => [w.id, w]));
   for (const o of openings) {
@@ -782,7 +799,7 @@ export function MapCanvas({
         );
         redrawSelection();
         walls.removeChildren().forEach((c) => c.destroy());
-        walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId));
+        walls.addChild(buildWalls(latest.current.layers, latest.current.selectedWallId, as, tex));
       };
       rebuildFloor.current();
       world.addChild(new Graphics().circle(0.5, 0.5, 0.6).fill(0x2b2620));
