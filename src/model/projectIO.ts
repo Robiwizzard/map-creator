@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { History } from './commands';
 import type { ProjectStore } from './projectStore';
 import { PROJECT_VERSION, type Grid, type MapDoc, type MapRef, type Project } from './types';
 
@@ -82,6 +83,14 @@ export function newMapDoc(ref: Pick<MapRef, 'id' | 'kind' | 'name'>, grid: Grid)
 /** An open project: the project file plus loaded maps, and which maps need saving. */
 export class ProjectSession {
   readonly dirty = new Set<string>();
+  /** Map files to delete on the next save (maps removed by a command). */
+  readonly pendingRemove = new Set<string>();
+  /** Per-map undo history, created on demand. */
+  readonly histories = new Map<string, History>();
+  /** History for tree operations (create/delete map). */
+  readonly projectHistory = new History();
+  private projectDirty = false;
+  private listeners = new Set<() => void>();
 
   constructor(
     readonly store: ProjectStore,
@@ -97,8 +106,30 @@ export class ProjectSession {
     return doc;
   }
 
+  historyFor(mapId: string): History {
+    let h = this.histories.get(mapId);
+    if (!h) this.histories.set(mapId, (h = new History()));
+    return h;
+  }
+
+  get isDirty(): boolean {
+    return this.projectDirty || this.dirty.size > 0 || this.pendingRemove.size > 0;
+  }
+
+  /** Called after every change that needs saving. */
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
   markDirty(mapId: string): void {
     this.dirty.add(mapId);
+    this.listeners.forEach((fn) => fn());
+  }
+
+  markProjectDirty(): void {
+    this.projectDirty = true;
+    this.listeners.forEach((fn) => fn());
   }
 
   /** Write project.json and every dirty map file. */
@@ -111,6 +142,11 @@ export class ProjectSession {
       await this.store.writeText(ref.file, serialize(doc));
       this.dirty.delete(id);
     }
+    for (const file of [...this.pendingRemove]) {
+      if (await this.store.exists(file)) await this.store.remove(file);
+      this.pendingRemove.delete(file);
+    }
+    this.projectDirty = false;
   }
 }
 

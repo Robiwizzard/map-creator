@@ -3,7 +3,17 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n';
 import { MapCanvas } from '../render/MapCanvas';
 import { MapTree } from './MapTree';
-import { createMap, deleteMapInSession, loadMap, renameMapInSession } from '../model/mapActions';
+import {
+  createMap,
+  deleteMapInSession,
+  loadMap,
+  redoActive,
+  renameMapInSession,
+  undoActive,
+} from '../model/mapActions';
+import { Autosaver } from '../model/autosave';
+import { takeSnapshot } from '../model/snapshot';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { clearLastProject, getLastProject, setLastProject } from '../model/lastProject';
 import { ProjectSession, createProject, openProject } from '../model/projectIO';
 import { createTauriStore } from '../model/tauriStore';
@@ -11,6 +21,7 @@ import { createTauriStore } from '../model/tauriStore';
 interface Opened {
   session: ProjectSession;
   path: string;
+  autosaver: Autosaver;
 }
 
 export function App() {
@@ -24,7 +35,10 @@ export function App() {
 
   const show = useCallback((session: ProjectSession, path: string) => {
     setLastProject(localStorage, path);
-    setOpened({ session, path });
+    setOpened((prev) => {
+      prev?.autosaver.dispose();
+      return { session, path, autosaver: new Autosaver(session) };
+    });
     setActiveId(session.project.rootMap);
     setLastPath(path);
     setMessage(null);
@@ -89,10 +103,40 @@ export function App() {
       if (!s.project.maps.some((m) => m.id === activeId)) setActiveId(s.project.rootMap);
     });
 
+  useEffect(() => {
+    if (!opened) return;
+    const { autosaver } = opened;
+    const off = autosaver.onStatus(() => setRev((n) => n + 1));
+    const flush = () => void autosaver.flush().catch(() => undefined);
+    window.addEventListener('beforeunload', flush);
+    let unlisten: (() => void) | undefined;
+    getCurrentWindow()
+      .onCloseRequested(async () => {
+        await autosaver.flush().catch(() => undefined);
+      })
+      .then((fn) => (unlisten = fn))
+      .catch(() => undefined);
+    return () => {
+      off();
+      window.removeEventListener('beforeunload', flush);
+      unlisten?.();
+    };
+  }, [opened]);
+
+  const onSnapshot = async () => {
+    if (!opened) return;
+    try {
+      await opened.autosaver.flush();
+      setMessage(t('project.snapshotTaken', { name: await takeSnapshot(opened.session.store) }));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const onSave = useCallback(async () => {
     if (!opened) return;
     try {
-      await opened.session.save();
+      await opened.autosaver.flush();
       setMessage(t('project.saved'));
     } catch (e) {
       fail(e);
@@ -104,11 +148,24 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void onSave();
+        return;
       }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || !opened || !activeId) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      const isUndo = key === 'z' && !e.shiftKey;
+      const isRedo = key === 'y' || (key === 'z' && e.shiftKey);
+      if (!isUndo && !isRedo) return;
+      e.preventDefault();
+      const s = opened.session;
+      (isUndo ? undoActive : redoActive)(s, activeId);
+      if (!s.project.maps.some((m) => m.id === activeId)) setActiveId(s.project.rootMap);
+      setRev((n) => n + 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onSave]);
+  }, [onSave, opened, activeId]);
 
   const mapName = opened?.session.project.maps.find((m) => m.id === activeId)?.name;
   useEffect(() => {
@@ -126,6 +183,14 @@ export function App() {
         <button onClick={() => void onSave()} disabled={!opened}>
           {t('project.save')}
         </button>
+        <button onClick={() => void onSnapshot()} disabled={!opened}>
+          {t('project.snapshot')}
+        </button>
+        {opened && (
+          <span role="status" aria-live="polite" data-save-status={opened.autosaver.status}>
+            {t(`save.${opened.autosaver.status}`)}
+          </span>
+        )}
         {!opened && lastPath && (
           <button onClick={() => void openAt(lastPath)}>
             {t('project.reopenLast', { path: lastPath })}

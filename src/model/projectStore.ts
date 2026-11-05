@@ -7,6 +7,8 @@ export interface ProjectStore {
   exists(path: string): Promise<boolean>;
   /** Delete a file. */
   remove(path: string): Promise<void>;
+  /** Names of the files directly inside a directory. */
+  list(path: string): Promise<string[]>;
 }
 
 export class MemoryProjectStore implements ProjectStore {
@@ -29,5 +31,11 @@ export class MemoryProjectStore implements ProjectStore {
   }
   async remove(path: string): Promise<void> {
     this.files.delete(path);
+  }
+  async list(path: string): Promise<string[]> {
+    const prefix = `${path}/`;
+    return [...this.files.keys()]
+      .filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+      .map((k) => k.slice(prefix.length));
   }
 }

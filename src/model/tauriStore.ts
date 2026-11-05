@@ -1,4 +1,4 @@
-import { exists, mkdir, readTextFile, remove, writeTextFile } from '@tauri-apps/plugin-fs';
+import { exists, mkdir, readDir, readTextFile, remove, writeTextFile } from '@tauri-apps/plugin-fs';
 import type { ProjectStore } from './projectStore';
 
 /** ProjectStore backed by the Tauri fs plugin, rooted at an absolute folder path. */
@@ -10,5 +10,6 @@ export function createTauriStore(root: string): ProjectStore {
     mkdir: (p) => mkdir(abs(p), { recursive: true }),
     exists: (p) => exists(abs(p)),
     remove: (p) => remove(abs(p)),
+    list: async (p) => (await readDir(abs(p))).filter((e) => e.isFile).map((e) => e.name),
   };
 }

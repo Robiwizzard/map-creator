@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import type { Command } from './commands';
 import { ProjectError, newMapDoc, readMapFile, type ProjectSession } from './projectIO';
 import { addMap, deleteMap, renameMap, type NewMapInput } from './tree';
 import type { MapDoc, MapRef } from './types';
@@ -14,13 +15,108 @@ export async function loadMap(session: ProjectSession, id: string): Promise<MapD
   return doc;
 }
 
+export function createMapCommand(
+  session: ProjectSession,
+  input: NewMapInput,
+): Command & {
+  ref: MapRef;
+} {
+  const { project: next, ref } = addMap(session.project, input);
+  const doc = newMapDoc(ref, next.grid);
+  return {
+    ref,
+    label: t('history.createMap', { name: input.name }),
+    do() {
+      session.project = { ...session.project, maps: [...session.project.maps, ref] };
+      session.maps.set(ref.id, doc);
+      session.pendingRemove.delete(ref.file);
+      session.markDirty(ref.id);
+      session.markProjectDirty();
+    },
+    undo() {
+      session.project = {
+        ...session.project,
+        maps: session.project.maps.filter((m) => m.id !== ref.id),
+      };
+      session.maps.delete(ref.id);
+      session.dirty.delete(ref.id);
+      session.pendingRemove.add(ref.file);
+      session.markProjectDirty();
+    },
+  };
+}
+
+export function renameMapCommand(session: ProjectSession, doc: MapDoc, name: string): Command {
+  const prev = doc.name;
+  const apply = (n: string) => {
+    session.project = renameMap(session.project, doc.id, n);
+    doc.name = n;
+    session.markDirty(doc.id);
+    session.markProjectDirty();
+  };
+  return {
+    label: t('history.renameMap', { name }),
+    do: () => apply(name),
+    undo: () => apply(prev),
+  };
+}
+
+export function deleteMapCommand(session: ProjectSession, id: string): Command {
+  let removed: MapRef;
+  let index = 0;
+  let removedDoc: MapDoc | undefined;
+  let reparented: string[] = [];
+  let cleared: { mapId: string; markerIds: string[] }[] = [];
+  return {
+    label: t('history.deleteMap'),
+    do() {
+      // Markers in any map may point at the deleted one; callers load every map first.
+      const project = session.project;
+      index = project.maps.findIndex((m) => m.id === id);
+      const result = deleteMap(project, [], id);
+      removed = result.removed;
+      reparented = project.maps.filter((m) => m.parent === id).map((m) => m.id);
+      session.project = result.project;
+      cleared = [];
+      for (const [mapId, d] of session.maps) {
+        if (mapId === id) continue;
+        const hit = d.markers.filter((mk) => mk.target === id);
+        if (!hit.length) continue;
+        for (const mk of hit) mk.target = null;
+        cleared.push({ mapId, markerIds: hit.map((mk) => mk.id) });
+        session.markDirty(mapId);
+      }
+      removedDoc = session.maps.get(id);
+      session.maps.delete(id);
+      session.dirty.delete(id);
+      session.pendingRemove.add(removed.file);
+      session.markProjectDirty();
+    },
+    undo() {
+      const maps = session.project.maps.map((m) =>
+        reparented.includes(m.id) ? { ...m, parent: id } : m,
+      );
+      maps.splice(Math.min(index, maps.length), 0, removed);
+      session.project = { ...session.project, maps };
+      for (const { mapId, markerIds } of cleared) {
+        const d = session.maps.get(mapId);
+        if (!d) continue;
+        for (const mk of d.markers) if (markerIds.includes(mk.id)) mk.target = id;
+        session.markDirty(mapId);
+      }
+      if (removedDoc) session.maps.set(id, removedDoc);
+      session.markDirty(id);
+      session.pendingRemove.delete(removed.file);
+      session.markProjectDirty();
+    },
+  };
+}
+
 export async function createMap(session: ProjectSession, input: NewMapInput): Promise<MapRef> {
-  const { project, ref } = addMap(session.project, input);
-  session.project = project;
-  session.maps.set(ref.id, newMapDoc(ref, project.grid));
-  session.markDirty(ref.id);
+  const cmd = createMapCommand(session, input);
+  session.projectHistory.execute(cmd);
   await session.save();
-  return ref;
+  return cmd.ref;
 }
 
 export async function renameMapInSession(
@@ -28,26 +124,26 @@ export async function renameMapInSession(
   id: string,
   name: string,
 ): Promise<void> {
-  session.project = renameMap(session.project, id, name);
   const doc = await loadMap(session, id);
-  doc.name = name;
-  session.markDirty(id);
+  session.historyFor(id).execute(renameMapCommand(session, doc, name));
   await session.save();
 }
 
 export async function deleteMapInSession(session: ProjectSession, id: string): Promise<void> {
-  // Markers in any map may point at the deleted one, so every map must be loaded.
-  const docs = await Promise.all(session.project.maps.map((m) => loadMap(session, m.id)));
-  const result = deleteMap(session.project, docs, id);
-  session.project = result.project;
-  for (const d of result.docs) {
-    if (d !== session.maps.get(d.id)) {
-      session.maps.set(d.id, d);
-      session.markDirty(d.id);
-    }
-  }
-  session.maps.delete(id);
-  session.dirty.delete(id);
+  await Promise.all(session.project.maps.map((m) => loadMap(session, m.id)));
+  session.projectHistory.execute(deleteMapCommand(session, id));
   await session.save();
-  await session.store.remove(result.removed.file);
+}
+
+/** Undo on the active map; if it has nothing to undo, undo the last tree operation. */
+export function undoActive(session: ProjectSession, mapId: string): boolean {
+  const h = session.historyFor(mapId);
+  if (h.canUndo) return !!h.undo();
+  return !!session.projectHistory.undo();
+}
+
+export function redoActive(session: ProjectSession, mapId: string): boolean {
+  const h = session.historyFor(mapId);
+  if (h.canRedo) return !!h.redo();
+  return !!session.projectHistory.redo();
 }
