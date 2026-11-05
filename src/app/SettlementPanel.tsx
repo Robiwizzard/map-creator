@@ -55,7 +55,17 @@ interface Props {
 }
 
 const STREET_CLASSES: StreetClass[] = ['main', 'street', 'alley'];
-const LANDMARK_TYPES: LandmarkType[] = ['plaza', 'temple', 'citadel', 'market', 'well', 'other'];
+const LANDMARK_TYPES: LandmarkType[] = [
+  'plaza',
+  'temple',
+  'citadel',
+  'market',
+  'well',
+  'docks',
+  'bridge',
+  'outline',
+  'other',
+];
 
 function LotTypeSelect(p: { value: string; onChange: (v: string) => void }) {
   const known = [...ENTERABLE_LOT_TYPES, ...NON_ENTERABLE_LOT_TYPES].includes(p.value);

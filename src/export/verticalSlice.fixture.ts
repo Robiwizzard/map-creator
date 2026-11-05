@@ -240,6 +240,7 @@ async function addSettlementContent(
     gates: 'walls',
     streets: 'streets',
     blocks: 'blocks',
+    wards: 'blocks',
     lots: 'blocks',
     landmarks: 'landmarks',
     rivers: 'water',

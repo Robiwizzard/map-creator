@@ -39,7 +39,8 @@ export function drawSettlementSelection(
       const pts = it.points.map(shift);
       g.moveTo(pts[0][0], pts[0][1]);
       for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
-      const area = key === 'blocks' || key === 'lots' || key === 'waterBodies' || it.closed;
+      const area =
+        key === 'blocks' || key === 'wards' || key === 'lots' || key === 'waterBodies' || it.closed;
       if (area || (key === 'landmarks' && pts.length >= 3)) g.closePath();
       g.stroke({ width: 3 * px, color, alpha: 0.9 });
     }

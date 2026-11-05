@@ -16,3 +16,5 @@ The settlement generator completes the town with a connected street network, blo
 ## Notes
 - Spec: Phase 5 generator "street network; lot subdivision with building types", Phase 5 done-when.
 - Own code only.
+
+- Carry-over from ticket 39 review: ward type is not editable in SettlementPanel (add it if this ticket needs it); `outline` is offered in the manual landmark tool but a point-only outline draws nothing — hide it from the manual tool or require points; settlement generators accepted on a non-settlement map fail with an unclear `layers.error.missing` — give a clear error or limit them to settlement maps.

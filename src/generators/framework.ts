@@ -17,6 +17,16 @@ import type {
   Visibility,
   Wall,
 } from '../model/types';
+import {
+  LAYER_FOR_KEY,
+  type Landmark,
+  type River,
+  type SettlementContent,
+  type SettlementKey,
+  type StreetClass,
+  type Ward,
+  type WaterBody,
+} from '../model/settlement';
 import type { Area } from './area';
 import { buildOccupancy, type Occupancy } from './occupancy';
 import { createRng, newSeed, type Rng } from './rng';
@@ -119,7 +129,22 @@ export interface PlainOpening {
   kind: OpeningKind;
   visibility?: Visibility;
 }
+type NoId<T> = Omit<T, 'id' | 'visibility'> & { visibility?: Visibility };
+/**
+ * Settlement items (ticket 39). Each lands on the base layer for its kind. Walls and streets have
+ * a local `key`; gates name their wall (and road) by it, and the real ids are made on accept.
+ */
+export interface PlainSettlement {
+  walls?: { key: string; points: Point[]; closed: boolean; towers: Point[] }[];
+  gates?: { wallKey: string; pos: Point; roadKey?: string }[];
+  streets?: { key: string; points: Point[]; width: number; class: StreetClass }[];
+  landmarks?: NoId<Landmark>[];
+  rivers?: NoId<River>[];
+  waterBodies?: NoId<WaterBody>[];
+  wards?: NoId<Ward>[];
+}
 export interface PlainOutput {
+  settlement?: PlainSettlement;
   objects?: PlainObject[];
   walls?: PlainWall[];
   openings?: PlainOpening[];
@@ -148,6 +173,7 @@ interface Built {
   openings: Map<string, Opening[]>;
   cells: Map<string, Record<string, { fill: FloorFill }>>;
   lights: Map<string, NonNullable<Layer['lights']>>;
+  settlement: Map<string, SettlementContent>;
 }
 
 /** Layer types an explicit `layerId` may name, per kind of output (as the matching commands allow). */
@@ -186,6 +212,9 @@ function buildPlain(doc: MapDoc, level: Level, out: PlainOutput): Built {
         ...(l.walls ?? []).map((w) => w.id),
         ...(l.openings ?? []).map((o) => o.id),
         ...(l.lights ?? []).map((o) => o.id),
+        ...Object.values(l.settlement ?? {}).flatMap((a) =>
+          (a as { id: string }[]).map((i) => i.id),
+        ),
       ]),
     ),
   );
@@ -195,6 +224,7 @@ function buildPlain(doc: MapDoc, level: Level, out: PlainOutput): Built {
     openings: new Map(),
     cells: new Map(),
     lights: new Map(),
+    settlement: new Map(),
   };
   const objType = placementLayerType('object', doc.kind);
   for (const o of out.objects ?? []) {
@@ -256,10 +286,80 @@ function buildPlain(doc: MapDoc, level: Level, out: PlainOutput): Built {
       visibility: 'player',
     });
   }
+  buildPlainSettlement(level, out.settlement, taken, b.settlement);
   return b;
 }
 
-type Slot = 'objects' | 'walls' | 'openings' | 'lights' | 'cells';
+/** Real items for a plain settlement, grouped per layer. */
+function buildPlainSettlement(
+  level: Level,
+  plain: PlainSettlement | undefined,
+  taken: Set<string>,
+  into: Map<string, SettlementContent>,
+): void {
+  if (!plain) return;
+  const add = (key: SettlementKey, item: object) => {
+    const layer = layerFor(level, undefined, LAYER_FOR_KEY[key]);
+    const content = into.get(layer.id) ?? {};
+    into.set(layer.id, content);
+    const list = ((content as Record<string, unknown[]>)[key] ??= []);
+    list.push(item);
+  };
+  const cp = (pts: Point[]) => pts.map((p) => [p[0], p[1]] as [number, number]);
+  const wallIds = new Map<string, string>();
+  const streetIds = new Map<string, string>();
+  for (const w of plain.walls ?? []) wallIds.set(w.key, uid('swall', taken));
+  for (const st of plain.streets ?? []) streetIds.set(st.key, uid('street', taken));
+  for (const w of plain.walls ?? [])
+    add('walls', {
+      id: wallIds.get(w.key),
+      points: cp(w.points),
+      closed: w.closed,
+      towers: cp(w.towers),
+      visibility: 'player',
+    });
+  for (const g of plain.gates ?? []) {
+    const wallId = wallIds.get(g.wallKey);
+    if (!wallId) throw new Error(t('layers.error.missing'));
+    const roadId = g.roadKey ? streetIds.get(g.roadKey) : undefined;
+    add('gates', {
+      id: uid('gate', taken),
+      wallId,
+      pos: [g.pos[0], g.pos[1]],
+      ...(roadId ? { roadId } : {}),
+      visibility: 'player',
+    });
+  }
+  for (const st of plain.streets ?? [])
+    add('streets', {
+      id: streetIds.get(st.key),
+      points: cp(st.points),
+      width: st.width,
+      class: st.class,
+      visibility: 'player',
+    });
+  const simple = [
+    ['landmarks', 'landmark', plain.landmarks],
+    ['rivers', 'river', plain.rivers],
+    ['waterBodies', 'water', plain.waterBodies],
+    ['wards', 'ward', plain.wards],
+  ] as const;
+  for (const [key, prefix, list] of simple)
+    for (const item of (list ?? []) as {
+      points?: Point[];
+      pos?: Point;
+      visibility?: Visibility;
+    }[])
+      add(key, {
+        ...item,
+        id: uid(prefix, taken),
+        ...(item.points ? { points: cp(item.points) } : {}),
+        ...(item.pos ? { pos: [item.pos[0], item.pos[1]] } : {}),
+        visibility: item.visibility ?? 'player',
+      });
+}
+
+type Slot = 'objects' | 'walls' | 'openings' | 'lights' | 'cells' | 'settlement';
 
 /**
  * One command that adds plain data to a level. Item ids are made on the first run and reused on
@@ -287,6 +387,7 @@ export function plainDataCommand(target: GeneratorTarget, out: PlainOutput): Com
         ...b.openings.keys(),
         ...b.lights.keys(),
         ...b.cells.keys(),
+        ...b.settlement.keys(),
       ]);
       const saved = new Map<string, Pick<Layer, Slot>>();
       level.layers = level.layers.map((l) => {
@@ -297,6 +398,7 @@ export function plainDataCommand(target: GeneratorTarget, out: PlainOutput): Com
           openings: l.openings,
           lights: l.lights,
           cells: l.cells,
+          settlement: l.settlement,
         });
         const next: Layer = { ...l };
         const o = b.objects.get(l.id);
@@ -310,6 +412,16 @@ export function plainDataCommand(target: GeneratorTarget, out: PlainOutput): Com
         const c = b.cells.get(l.id);
         // Generators only fill empty cells: painted cells stay as they are.
         if (c) next.cells = { ...c, ...(l.cells ?? {}) };
+        const st = b.settlement.get(l.id);
+        if (st) {
+          const merged: SettlementContent = { ...(l.settlement ?? {}) };
+          for (const k of Object.keys(st) as SettlementKey[])
+            (merged as Record<string, unknown[]>)[k] = [
+              ...((l.settlement?.[k] as unknown[] | undefined) ?? []),
+              ...(st[k] as unknown[]),
+            ];
+          next.settlement = merged;
+        }
         return next;
       });
       before = saved;
@@ -321,7 +433,11 @@ export function plainDataCommand(target: GeneratorTarget, out: PlainOutput): Com
       if (!prev) return;
       level.layers = level.layers.map((l) => {
         const p = prev.get(l.id);
-        return p ? { ...l, ...p } : l;
+        if (!p) return l;
+        const restored: Layer = { ...l, ...p };
+        // Slots that held nothing before go back to absent, not to undefined.
+        for (const k of Object.keys(p) as Slot[]) if (p[k] === undefined) delete restored[k];
+        return restored;
       });
       session.markDirty(doc.id);
     },
@@ -392,6 +508,20 @@ export function plainPreviewLayers(doc: MapDoc, out: PlainOutput): Layer[] {
         layerId: `${PREVIEW_LAYER_PREFIX}objects`,
       })),
     });
+  if (out.settlement) {
+    const plain = out.settlement;
+    const content = new Map<string, SettlementContent>();
+    const tmp = new Set<string>();
+    const fakeLevel = {
+      layers: (['water', 'streets', 'blocks', 'walls', 'landmarks'] as LayerType[]).map((ty) => ({
+        ...base(ty, ty),
+        base: true,
+      })),
+    } as unknown as Level;
+    buildPlainSettlement(fakeLevel, plain, tmp, content);
+    for (const [id, st] of content)
+      layers.push({ ...fakeLevel.layers.find((l) => l.id === id)!, base: false, settlement: st });
+  }
   if (out.lights?.length)
     layers.push({
       ...base('lights', 'lights'),

@@ -19,7 +19,7 @@ interface Box {
 
 /**
  * The settlement item under `p`, topmost first (labels, landmarks, gates, walls, streets,
- * lots, blocks, rivers, water). `px` is one screen pixel in cells.
+ * lots, blocks, rivers, water, wards). `px` is one screen pixel in cells.
  */
 export function settlementHit(p: Point, s: SettlementSet, px: number): string | null {
   const tol = 8 * px;
@@ -31,7 +31,12 @@ export function settlementHit(p: Point, s: SettlementSet, px: number): string | 
   for (let i = s.landmarks.length - 1; i >= 0; i--) {
     const l: Landmark = s.landmarks[i];
     if (l.pos && Math.hypot(p[0] - l.pos[0], p[1] - l.pos[1]) <= Math.max(tol, 0.4)) return l.id;
-    if (l.points && l.points.length >= 3 && pointInPolygon(p, l.points)) return l.id;
+    if (l.points && l.points.length >= 3) {
+      // The outline encloses everything: only its edge counts as a hit.
+      if (l.type === 'outline') {
+        if (distanceToPolyline(p, l.points, true) <= tol) return l.id;
+      } else if (pointInPolygon(p, l.points)) return l.id;
+    }
   }
   const wallsById = new Map(s.walls.map((w) => [w.id, w]));
   for (const g of s.gates) {
@@ -57,6 +62,8 @@ export function settlementHit(p: Point, s: SettlementSet, px: number): string | 
   }
   for (let i = s.waterBodies.length - 1; i >= 0; i--)
     if (pointInPolygon(p, s.waterBodies[i].points)) return s.waterBodies[i].id;
+  for (let i = s.wards.length - 1; i >= 0; i--)
+    if (pointInPolygon(p, s.wards[i].points)) return s.wards[i].id;
   return null;
 }
 

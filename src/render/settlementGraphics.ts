@@ -5,6 +5,7 @@ import {
   nearestWallDirection,
   type Landmark,
   type SettlementWall,
+  type WardType,
 } from '../model/settlement';
 import type { Layer } from '../model/types';
 import { INK_THEME } from './themes/ink';
@@ -19,6 +20,17 @@ const WATER_RIPPLE = 0x6f8f90;
 const ROAD_FILL = INK_THEME.parchmentColor;
 const BLOCK_FILL = 0xd9c9a3;
 const LOT_FILL = 0xcdb98d;
+
+const WARD_FILL: Record<WardType, number> = {
+  market: 0xe3d3a8,
+  craft: 0xd6c19a,
+  residential: 0xdccaa0,
+  rich: 0xe8dcb8,
+  slum: 0xc7b48a,
+  docks: 0xcfc3a0,
+  temple: 0xe0d0b0,
+  military: 0xcbb995,
+};
 
 function polyline(g: Graphics, pts: Pt[]): Graphics {
   pts.forEach((p, i) => (i === 0 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1])));
@@ -63,6 +75,14 @@ function drawWater(g: Graphics, layers: ReturnType<typeof collectSettlement>): v
       });
       polyline(g, off).stroke({ width: thin, color: WATER_RIPPLE, alpha: 0.8 });
     }
+  }
+}
+
+function drawWards(g: Graphics, s: ReturnType<typeof collectSettlement>): void {
+  for (const w of s.wards) {
+    if (w.points.length < 3) continue;
+    g.poly(flat(w.points)).fill(WARD_FILL[w.wardType] ?? BLOCK_FILL);
+    g.poly(flat(w.points)).stroke({ width: thin / 2, color: INK, alpha: 0.4, join: 'round' });
   }
 }
 
@@ -142,6 +162,15 @@ function drawWalls(g: Graphics, s: ReturnType<typeof collectSettlement>): void {
 }
 
 function drawLandmark(g: Graphics, l: Landmark): void {
+  if (l.type === 'outline') {
+    if (l.points && l.points.length >= 3)
+      g.poly(flat(l.points)).stroke({ width: thin, color: INK, alpha: 0.6, join: 'round' });
+    return;
+  }
+  if (l.type === 'bridge' && l.points && l.points.length >= 3) {
+    g.poly(flat(l.points)).fill(ROAD_FILL).stroke({ width: base, color: INK, join: 'miter' });
+    return;
+  }
   if (l.points && l.points.length >= 3) {
     const fill = l.type === 'plaza' || l.type === 'market' ? ROAD_FILL : LOT_FILL;
     g.poly(flat(l.points)).fill(fill).stroke({ width: base, color: INK, join: 'round' });
@@ -173,6 +202,11 @@ function drawLandmark(g: Graphics, l: Landmark): void {
         .fill(ROAD_FILL)
         .stroke({ width: base, color: INK });
       g.rect(x - 0.18, y - 0.18, 0.36, 0.36).fill(INK);
+      break;
+    case 'docks':
+      g.rect(x - 0.5, y - 0.15, 1, 0.3)
+        .fill(LOT_FILL)
+        .stroke({ width: base, color: INK });
       break;
     case 'market':
       g.circle(x, y, 0.3).fill(ROAD_FILL).stroke({ width: base, color: INK });
@@ -214,6 +248,7 @@ export function buildSettlement(layers: Layer[] | undefined): Container {
   const root = new Container();
   const s = collectSettlement(layers);
   const g = new Graphics();
+  drawWards(g, s);
   drawWater(g, s);
   drawBlocks(g, s);
   drawStreets(g, s);

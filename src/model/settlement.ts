@@ -4,7 +4,7 @@ import type { Layer, LayerType, Visibility } from './types';
  * Settlement map data (ticket 37). Items live on the level's layers like walls and objects do
  * (`Layer.settlement`), so layer visibility, GM layers, `layerItemCount`, `filterForPlayer` and
  * the parent-changed tracker treat them the same way. Positions are in grid-cell units.
- * Base layer for each kind: water -> `water`, streets -> `streets`, blocks and lots -> `blocks`,
+ * Base layer for each kind: water -> `water`, streets -> `streets`, blocks, wards and lots -> `blocks`,
  * walls and gates -> `walls`, landmarks -> `landmarks`, labels -> `labels`.
  */
 
@@ -54,9 +54,13 @@ export interface Lot {
   visibility: Visibility;
 }
 
-export type LandmarkType = 'plaza' | 'temple' | 'citadel' | 'market' | 'well' | 'other';
+export type LandmarkType =
+  'plaza' | 'temple' | 'citadel' | 'market' | 'well' | 'docks' | 'bridge' | 'outline' | 'other';
 
-/** A landmark: a point (`pos`) and/or an outline (`points`, e.g. a plaza). */
+/**
+ * A landmark: a point (`pos`) and/or an outline (`points`, e.g. a plaza). `outline` is the
+ * settlement's boundary (points only); `bridge` is a road crossing a river (`pos` + deck quad).
+ */
 export interface Landmark {
   id: string;
   type: LandmarkType;
@@ -81,6 +85,17 @@ export interface WaterBody {
   visibility: Visibility;
 }
 
+export type WardType =
+  'market' | 'craft' | 'residential' | 'rich' | 'slum' | 'docks' | 'temple' | 'military';
+
+/** A district: a polygon with a type. Wards of a generated settlement tile its outline. */
+export interface Ward {
+  id: string;
+  points: Pt[];
+  wardType: WardType;
+  visibility: Visibility;
+}
+
 export interface SettlementLabel {
   id: string;
   text: string;
@@ -97,6 +112,7 @@ export interface SettlementContent {
   gates?: Gate[];
   streets?: Street[];
   blocks?: Block[];
+  wards?: Ward[];
   lots?: Lot[];
   landmarks?: Landmark[];
   rivers?: River[];
@@ -113,6 +129,7 @@ export const SETTLEMENT_KEYS = [
   'gates',
   'streets',
   'blocks',
+  'wards',
   'lots',
   'landmarks',
   'rivers',
@@ -139,6 +156,7 @@ export function collectSettlement(layers: Layer[] | undefined): Required<Settlem
     gates: [],
     streets: [],
     blocks: [],
+    wards: [],
     lots: [],
     landmarks: [],
     rivers: [],
@@ -210,6 +228,7 @@ export const LAYER_FOR_KEY: Record<SettlementKey, LayerType> = {
   gates: 'walls',
   streets: 'streets',
   blocks: 'blocks',
+  wards: 'blocks',
   lots: 'blocks',
   landmarks: 'landmarks',
   rivers: 'water',

@@ -46,6 +46,7 @@ import '../generators/battlemap/furnishRoom';
 import '../generators/battlemap/buildingLayout';
 import '../generators/battlemap/outdoorScatter';
 import '../generators/settlement/villageLayout';
+import '../generators/settlement/settlementStructure';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { LicensesPanel } from './LicensesPanel';

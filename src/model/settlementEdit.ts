@@ -51,6 +51,7 @@ const PREFIX: Record<SettlementKey, string> = {
   gates: 'gate',
   streets: 'street',
   blocks: 'block',
+  wards: 'ward',
   lots: 'lot',
   landmarks: 'landmark',
   rivers: 'river',

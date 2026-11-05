@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { boxHits, boxOf, hitTest } from './selection';
 import { dedupePoints, finishDraft, shapeOf } from './settlementTools';
-import type { SettlementSet } from './settlementHit';
+import { settlementHit, type SettlementSet } from './settlementHit';
 
 const empty = (): SettlementSet => ({
   walls: [],
   gates: [],
   streets: [],
   blocks: [],
+  wards: [],
   lots: [],
   landmarks: [],
   rivers: [],
@@ -56,5 +57,33 @@ describe('settlement items in the shared selection model', () => {
     expect(hitTest([5, 0.2], { ...data, px: 0.05 })).toEqual({ kind: 'settlement', id: 'st' });
     expect(hitTest([5, 4], { ...data, px: 0.05 })).toBeNull();
     expect(boxHits(boxOf([-1, -1], [1, 1]), data)).toEqual([{ kind: 'settlement', id: 'st' }]);
+  });
+});
+
+describe('settlement hit order', () => {
+  it('selects a river inside a ward before the ward', () => {
+    const s = empty();
+    s.wards.push({
+      id: 'w',
+      points: [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ],
+      wardType: 'market',
+      visibility: 'player',
+    } as SettlementSet['wards'][number]);
+    s.rivers.push({
+      id: 'r',
+      points: [
+        [0, 5],
+        [10, 5],
+      ],
+      width: 2,
+      visibility: 'player',
+    });
+    expect(settlementHit([5, 5.2], s, 0.05)).toBe('r');
+    expect(settlementHit([5, 8], s, 0.05)).toBe('w');
   });
 });
