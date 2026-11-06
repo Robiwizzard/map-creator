@@ -54,3 +54,8 @@
 - **Smaller changes.** A culture centre is never taken over by another culture (Azgaar leaves its cost unset); the Azgaar "isle" subtype is a land feature under 3 % of the cells; lakes always count as freshwater for the coast bonus; no goods, religions, emblems, economy, military or diplomacy.
 - **Speed.** The default world (about 10k cells, 1920x1080) takes 0.15 to 0.45 s on this machine for every template; the test requires under 3 s for two seeds.
 - **No exceptions to the acceptance criteria.** All four are met as written; route connectivity is not complete in every region (see Routes above), which the ACs do not require.
+
+## Ticket 49: world terrain editing (review follow-ups)
+
+- **Re-routed rivers may climb.** A river whose course an edit touched is re-routed from the cell before the first edited cell; climbing over newly raised terrain is only cost-penalised, so the river may cross a new ridge rather than pool into a new lake. The route stops at the river's own old course below the edit (the rest of the old course is kept, so confluences below survive) or at another river. A river left ending on dry land (its trunk was moved or dropped) is carried on from its end.
+- **Biome of a restored cell.** A cell lowered to sea and then raised again takes the majority biome of its neighbours, not the biome it had before.

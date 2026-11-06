@@ -1,7 +1,7 @@
 import { cellCorners, type Bounds } from '../editor/grid';
 import { itemPoints, SETTLEMENT_KEYS, type SettlementItem } from './settlement';
 import type { ProjectSession } from './projectIO';
-import { terrainSignature } from './world';
+import { decodeTerrain, terrainSignature, type TerrainData } from './world';
 import type { MapDoc, Marker } from './types';
 
 /**
@@ -24,6 +24,10 @@ const EVERYTHING: Bounds = { minX: -Infinity, minY: -Infinity, maxX: Infinity, m
 interface Entry {
   sig: string;
   rect: Bounds;
+  /** Terrain entries keep the terrain, so the changed rect can be narrowed to the edited cells. */
+  terrain?: TerrainData;
+  /** Polyline items keep their points and everything else, so a reshaped outline is measured by what moved. */
+  line?: { points: Pt[]; rest: string; pad: number };
 }
 interface Link {
   target: string;
@@ -82,6 +86,7 @@ function snapshot(doc: MapDoc): Snapshot {
         items.set(`${base}/terrain`, {
           sig: `${terrainSignature(ly.terrain)}|${vis}`,
           rect: EVERYTHING,
+          terrain: ly.terrain,
         });
       const wallRect = new Map<string, Bounds>();
       for (const w of ly.walls ?? []) {
@@ -108,9 +113,15 @@ function snapshot(doc: MapDoc): Snapshot {
       for (const k of SETTLEMENT_KEYS)
         for (const item of (ly.settlement?.[k] ?? []) as (SettlementItem & { id: string })[]) {
           const pts = itemPoints(item);
+          const pad = settlementPad(item);
+          const points = (item as { points?: Pt[] }).points;
           items.set(`${base}/settlement/${k}/${item.id}`, {
             sig: JSON.stringify([item, vis]),
-            rect: pts.length ? rectOf(pts, settlementPad(item)) : EVERYTHING,
+            rect: pts.length ? rectOf(pts, pad) : EVERYTHING,
+            line:
+              Array.isArray(points) && points.length
+                ? { points, rest: JSON.stringify([{ ...item, points: null }, vis]), pad }
+                : undefined,
           });
         }
       for (const n of ly.notes ?? [])
@@ -132,18 +143,73 @@ function snapshot(doc: MapDoc): Snapshot {
   return { global: JSON.stringify([doc.grid, doc.background]), items, links };
 }
 
+/**
+ * Bounds of the cells that differ between two terrains of the same grid (heights, biomes,
+ * states, provinces, cultures). EVERYTHING when the grids differ or nothing can be told apart.
+ */
+export function terrainChangeRect(a: TerrainData, b: TerrainData): Bounds {
+  if (a.count !== b.count || a.ring !== b.ring || a.vertices !== b.vertices) return EVERYTHING;
+  const da = decodeTerrain(a);
+  const db = decodeTerrain(b);
+  const rect: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (let c = 0; c < da.count; c++) {
+    if (
+      da.heights[c] === db.heights[c] &&
+      da.biomes[c] === db.biomes[c] &&
+      da.states[c] === db.states[c] &&
+      da.provinces[c] === db.provinces[c] &&
+      da.cultures[c] === db.cultures[c]
+    )
+      continue;
+    for (let k = da.starts[c]; k < da.starts[c + 1]; k++) {
+      const x = da.vertices[2 * da.ring[k]];
+      const y = da.vertices[2 * da.ring[k] + 1];
+      rect.minX = Math.min(rect.minX, x);
+      rect.maxX = Math.max(rect.maxX, x);
+      rect.minY = Math.min(rect.minY, y);
+      rect.maxY = Math.max(rect.maxY, y);
+    }
+  }
+  return isFinite4(rect) ? rect : EVERYTHING;
+}
+
+const ptKey = (p: Pt) => `${p[0]},${p[1]}`;
+
+/**
+ * Bounds of a polyline item that was reshaped: the points that moved, old and new, plus their
+ * neighbours (the segments joining a moved point to its neighbours changed too). Anything else
+ * that differs (width, kind, visibility, nothing moved) falls back to both whole rects.
+ */
+function lineChangeRects(e: Entry, n: Entry): Bounds[] {
+  if (!e.line || !n.line || e.line.rest !== n.line.rest) return [e.rect, n.rect];
+  const keep = new Set(e.line.points.map(ptKey));
+  const now = new Set(n.line.points.map(ptKey));
+  const moved: Pt[] = [];
+  const collect = (pts: Pt[], other: Set<string>) => {
+    pts.forEach((p, i) => {
+      if (other.has(ptKey(p))) return;
+      moved.push(p, pts[(i + pts.length - 1) % pts.length], pts[(i + 1) % pts.length]);
+    });
+  };
+  collect(e.line.points, now);
+  collect(n.line.points, keep);
+  return moved.length ? [rectOf(moved, Math.max(e.line.pad, n.line.pad))] : [e.rect, n.rect];
+}
+
 /** Bounds of every item that differs between two snapshots. */
 function changedBounds(before: Snapshot, after: Snapshot): Bounds[] {
   if (before.global !== after.global) return [EVERYTHING];
   const out: Bounds[] = [];
   for (const [k, e] of before.items) {
     const n = after.items.get(k);
-    if (!n || n.sig !== e.sig) out.push(e.rect);
+    if (!n) out.push(e.rect);
+    else if (n.sig === e.sig) continue;
+    else if (e.terrain && n.terrain) out.push(terrainChangeRect(e.terrain, n.terrain));
+    else if (e.line && n.line) out.push(...lineChangeRects(e, n));
+    else out.push(e.rect, n.rect);
   }
-  for (const [k, n] of after.items) {
-    const e = before.items.get(k);
-    if (!e || e.sig !== n.sig) out.push(n.rect);
-  }
+  // Items that are new; those on both sides were measured above.
+  for (const [k, n] of after.items) if (!before.items.has(k)) out.push(n.rect);
   return out;
 }
 

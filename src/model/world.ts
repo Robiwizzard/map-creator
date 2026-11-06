@@ -227,3 +227,32 @@ export interface PlainWorld {
   labels: { text: string; pos: Pt; angle: number; size: number }[];
   burgs: PlainBurg[];
 }
+
+const WORLD_SETTLEMENT_KEYS = [
+  'coasts',
+  'rivers',
+  'waterBodies',
+  'borders',
+  'roads',
+  'labels',
+] as const;
+
+/**
+ * The layers without the world's own content (terrain and the world vectors and labels), for
+ * showing a generated world's preview without drawing two worlds on top of each other. The layers
+ * themselves are copies; the map is not touched.
+ */
+export function hideWorldContent(layers: Layer[]): Layer[] {
+  return layers.map((l) => {
+    if (!l.terrain && !WORLD_SETTLEMENT_KEYS.some((k) => l.settlement?.[k]?.length)) return l;
+    const { terrain: _terrain, ...rest } = l;
+    void _terrain;
+    const out: Layer = { ...rest };
+    if (l.settlement) {
+      const settlement = { ...l.settlement };
+      for (const k of WORLD_SETTLEMENT_KEYS) delete settlement[k];
+      out.settlement = settlement;
+    }
+    return out;
+  });
+}

@@ -24,6 +24,8 @@ import { ObjectPanel, type ObjectMode } from './ObjectPanel';
 import { LightPanel } from './LightPanel';
 import { SettlementPanel } from './SettlementPanel';
 import { useSettlementEditor } from './useSettlementEditor';
+import { WorldPanel } from './WorldPanel';
+import { useWorldEditor } from './useWorldEditor';
 import { GeneratorPanel } from './GeneratorPanel';
 import { AreaPanel, type AreaPanelMode } from './AreaPanel';
 import {
@@ -71,6 +73,7 @@ import {
   runWallInSession,
 } from '../model/walls';
 import { snapPoint } from '../editor/snap';
+import { hideWorldContent } from '../model/world';
 import { idsOfKind, type Selection } from '../editor/selection';
 import { composeCommands } from '../model/commands';
 import { collectSettlement, itemPoints, type SettlementItem } from '../model/settlement';
@@ -475,6 +478,22 @@ export function App() {
       setAreaMode('off');
     },
   });
+  const worldEdit = useWorldEditor({
+    activeId,
+    doc: activeDoc,
+    levelId,
+    hasTerrain: !!levelLayers?.some((l) => l.terrain),
+    run,
+    deactivateOthers: () => {
+      setObjectMode('off');
+      setFloorMode('off');
+      setWallMode('off');
+      setLightPlacing(false);
+      setMarkerMode('off');
+      setAreaMode('off');
+      settle.reset();
+    },
+  });
   const anyOtherTool =
     floorMode !== 'off' ||
     wallMode !== 'off' ||
@@ -486,6 +505,7 @@ export function App() {
     if (anyOtherTool) {
       setAreaMode('off');
       settle.reset();
+      worldEdit.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anyOtherTool]);
@@ -560,6 +580,7 @@ export function App() {
     setMarkerMode('off');
     setWallMode('off');
     settle.reset();
+    worldEdit.reset();
   };
   const onStroke = (cells: string[], erase: boolean) => {
     if (!activeId) return;
@@ -1154,6 +1175,16 @@ export function App() {
                 onPatch={settle.onPatch}
               />
             )}
+            {!viewMode && activeDoc?.kind === 'world' && levelLayers?.some((l) => l.terrain) && (
+              <WorldPanel
+                mode={worldEdit.mode}
+                radius={worldEdit.radius}
+                strength={worldEdit.strength}
+                onMode={worldEdit.onMode}
+                onRadius={worldEdit.onRadius}
+                onStrength={worldEdit.onStrength}
+              />
+            )}
             {!viewMode && activeDoc?.kind === 'battlemap' && (
               <LightPanel
                 placing={lightPlacing}
@@ -1362,7 +1393,15 @@ export function App() {
               background={activeDoc.background}
               store={opened.session.store}
               layers={
-                previewLayers.length ? [...(shownLayers ?? []), ...previewLayers] : shownLayers
+                previewLayers.length
+                  ? [
+                      // A world preview replaces the map's own world while it is shown.
+                      ...(previewLayers.some((l) => l.terrain)
+                        ? hideWorldContent(shownLayers ?? [])
+                        : (shownLayers ?? [])),
+                      ...previewLayers,
+                    ]
+                  : shownLayers
               }
               belowLayers={belowLayers}
               tool={floorTool}
@@ -1384,6 +1423,8 @@ export function App() {
               settlementTool={settle.tool}
               onSettlementPick={settle.onPick}
               onSettlementVertexMove={settle.onVertexMove}
+              worldTool={viewMode ? null : worldEdit.tool}
+              onWorldEdit={worldEdit.onEdit}
               onPlaceMarker={onPlaceMarker}
               onOpenMarker={onOpenMarker}
               onPlace={onPlace}

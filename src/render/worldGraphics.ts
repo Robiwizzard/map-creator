@@ -49,7 +49,7 @@ const lerpColor = (a: number, b: number, k: number): number => {
 };
 
 /** Fill colour of a cell: land by biome, a little darker with height; sea deeper with depth. */
-function cellColor(height: number, biome: string, seaLevel: number): number {
+export function cellColor(height: number, biome: string, seaLevel: number): number {
   if (height < seaLevel)
     return lerpColor(OCEAN_DEEP, OCEAN_SHALLOW, Math.min(1, height / seaLevel));
   const land = BIOME_FILL[biome] ?? DEFAULT_LAND;
@@ -221,7 +221,8 @@ function buildSymbols(
     if (tex) {
       const sp = new Sprite(tex);
       sp.anchor.set(0.5, 0.8);
-      sp.scale.set(s.size / tex.width, s.size / tex.height);
+      // Keep the picture's proportions: the longer side is `size` cells.
+      sp.scale.set(s.size / Math.max(tex.width, tex.height));
       sp.tint = INK;
       sp.position.set(s.x, s.y);
       root.addChild(sp);

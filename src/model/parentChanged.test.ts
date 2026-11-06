@@ -4,6 +4,7 @@ import { createProject, openProject } from './projectIO';
 import { createMap, dismissParentChanged, loadMap, redoActive, undoActive } from './mapActions';
 import { moveMarkersCommand, placeMarkerInSession } from './markers';
 import { paintFloorCommand } from './floor';
+import { affectedChildren } from './parentChanged';
 
 async function setup() {
   const store = new MemoryProjectStore();
@@ -81,5 +82,30 @@ describe('parent-changed flag', () => {
     const reopened = await openProject(b.store);
     expect(reopened.parentChanged.has(b.child.id)).toBe(true);
     undoActive(b.s, b.parent.id);
+  });
+
+  it('flags a child linked to the middle of a segment when a street vertex next to it moves', async () => {
+    const b = await setup();
+    const layer = b.pdoc.levels[0].layers[0];
+    const street = {
+      id: 'st1',
+      kind: 'street',
+      width: 1,
+      points: [
+        [0, 20],
+        [40, 20],
+        [80, 20],
+      ],
+    };
+    layer.settlement = { ...(layer.settlement ?? {}), streets: [street] } as never;
+    const flagged = affectedChildren(b.s, b.pdoc, () => {
+      street.points = [
+        [0, 20],
+        [40, 50],
+        [80, 20],
+      ];
+      (layer.settlement as { streets: unknown[] }).streets = [{ ...street }];
+    });
+    expect(flagged).toEqual([b.child.id]);
   });
 });

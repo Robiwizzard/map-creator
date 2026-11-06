@@ -12,6 +12,9 @@ import {
 import { buildSettlement } from './settlementGraphics';
 import { buildWorld, disposeWorld } from './worldGraphics';
 import { createSettlementPointer } from './settlementTool';
+import { createWorldPointer } from './worldTool';
+import { nearestCoastVertex, type TerrainEdit } from '../generators/world/worldEdit';
+import type { WorldTool } from '../editor/worldTools';
 import { drawSettlementSelection, selectedVertexAt } from './settlementSelection';
 import type { SettlementPick, SettlementTool } from '../editor/settlementTools';
 import { collectSettlement } from '../model/settlement';
@@ -144,6 +147,9 @@ interface Props {
   onSettlementPick?: (pick: SettlementPick) => void;
   /** A vertex of the selected settlement item was dragged. */
   onSettlementVertexMove?: (id: string, index: number, to: Point) => void;
+  /** Active world terrain tool (world maps with terrain); omit for none. */
+  worldTool?: WorldTool | null;
+  onWorldEdit?: (edit: TerrainEdit) => void;
   onPlaceMarker?: (point: Point, mode: 'marker' | 'note') => void;
   /** Double-click on a marker that has a target (single click in View mode). */
   onOpenMarker?: (markerId: string) => void;
@@ -563,6 +569,8 @@ export function MapCanvas({
   settlementTool,
   onSettlementPick,
   onSettlementVertexMove,
+  worldTool,
+  onWorldEdit,
   onPlaceMarker,
   onOpenMarker,
   viewMode,
@@ -605,6 +613,8 @@ export function MapCanvas({
     settlementTool,
     onSettlementPick,
     onSettlementVertexMove,
+    worldTool,
+    onWorldEdit,
     onPlaceMarker,
     onOpenMarker,
     viewMode,
@@ -617,6 +627,7 @@ export function MapCanvas({
   const resetWall = useRef<() => void>(() => undefined);
   const resetAreaRef = useRef<() => void>(() => undefined);
   const resetSettlement = useRef<() => void>(() => undefined);
+  const resetWorld = useRef<() => void>(() => undefined);
   const dropToCell = useRef<(clientX: number, clientY: number) => Point>(() => [0, 0]);
   /** Asset image textures by "<assetId>|<file>"; null when the image failed to load. */
   const textures = useRef(new Map<string, Texture | null>());
@@ -711,6 +722,8 @@ export function MapCanvas({
       settlementTool,
       onSettlementPick,
       onSettlementVertexMove,
+      worldTool,
+      onWorldEdit,
       onPlaceMarker,
       onOpenMarker,
       viewMode,
@@ -754,6 +767,8 @@ export function MapCanvas({
     settlementTool,
     onSettlementPick,
     onSettlementVertexMove,
+    worldTool,
+    onWorldEdit,
     onPlaceMarker,
     onOpenMarker,
     onPlace,
@@ -769,6 +784,8 @@ export function MapCanvas({
   useEffect(() => resetAreaRef.current(), [areaMode, mapId]);
   const settlementKey = `${settlementTool?.mode}/${settlementTool?.landmarkType}/${settlementTool?.closed}`;
   useEffect(() => resetSettlement.current(), [settlementKey, mapId]);
+  const worldKey = `${worldTool?.mode}/${worldTool?.radius}`;
+  useEffect(() => resetWorld.current(), [worldKey, mapId]);
 
   const file = background?.file;
   useEffect(() => {
@@ -897,15 +914,26 @@ export function MapCanvas({
       world.addChild(new Graphics().circle(0.5, 0.5, 0.6).fill(0x2b2620));
       app.stage.addChild(world, gridGfx);
 
+      // A generated world is about 80 x 45 cells: open zoomed out to show all of it. A world
+      // map without terrain yet is fitted once its first terrain (or preview) shows up.
+      const unfitted = new Set<string>();
+      const hasTerrain = () => !!latest.current.layers?.some((l) => l.terrain);
+      const fitWorld = (vp: Viewport) => {
+        vp.scale = Math.max(1, Math.min(app.screen.width / 84, app.screen.height / 48));
+      };
       const getVp = () => {
         const id = latest.current.mapId;
         let vp = viewports.current.get(id);
         if (!vp) {
           vp = { ...DEFAULT_VIEWPORT, x: app.screen.width / 2, y: app.screen.height / 2 };
-          // A generated world is about 80 x 45 cells: open zoomed out to show all of it.
-          if (latest.current.kind === 'world')
-            vp.scale = Math.max(1, Math.min(app.screen.width / 84, app.screen.height / 48));
+          if (latest.current.kind === 'world') {
+            if (hasTerrain()) fitWorld(vp);
+            else unfitted.add(id);
+          }
           viewports.current.set(id, vp);
+        } else if (unfitted.has(id) && hasTerrain()) {
+          unfitted.delete(id);
+          fitWorld(vp);
         }
         return vp;
       };
@@ -1105,6 +1133,22 @@ export function MapCanvas({
         onVertexMove: (id, index, to) => latest.current.onSettlementVertexMove?.(id, index, to),
       });
       resetSettlement.current = settlementPtr.reset;
+      const worldPtr = createWorldPointer({
+        preview,
+        scale: () => getVp().scale,
+        cell: pointerCell,
+        tool: () => latest.current.worldTool,
+        terrain: () =>
+          latest.current.kind === 'world'
+            ? (realLayers()?.find((l) => l.base && l.type === 'terrain')?.terrain ?? undefined)
+            : undefined,
+        coastVertexAt: (p, radius) =>
+          nearestCoastVertex(collectSettlement(realLayers() ?? []).coasts, p, radius),
+        onEdit: (edit) => latest.current.onWorldEdit?.(edit),
+        capture: (id) => canvas.setPointerCapture(id),
+        release: (id) => canvas.releasePointerCapture(id),
+      });
+      resetWorld.current = worldPtr.reset;
       const drawBox = () => {
         preview.clear();
         if (!box) return;
@@ -1219,6 +1263,8 @@ export function MapCanvas({
           const wt = latest.current.wallTool;
           if (settlementPtr.key(e)) {
             // Handled by the settlement tool.
+          } else if (worldPtr.key(e)) {
+            // Handled by the world tool.
           } else if (latest.current.areaTool?.mode === 'polygon' && areaPoly) {
             if (e.key === 'Enter') finishArea();
             else if (e.key === 'Escape') resetArea();
@@ -1277,6 +1323,7 @@ export function MapCanvas({
         const selecting = latest.current.objectTool?.mode === 'select';
         if (
           settlementPtr.down(e, selecting) ||
+          worldPtr.down(e) ||
           areaDown(e) ||
           wallDown(e) ||
           lightDown(e) ||
@@ -1308,8 +1355,8 @@ export function MapCanvas({
         if (panning) {
           setVp(panBy(getVp(), e.movementX, e.movementY));
           draw();
-        } else if (settlementPtr.move(e)) {
-          // Settlement tool preview drawn.
+        } else if (settlementPtr.move(e) || worldPtr.move(e)) {
+          // Settlement or world tool preview drawn.
         } else if (objDrag) {
           const p = pointerCell(e);
           const d: Point = [p[0] - objDrag.start[0], p[1] - objDrag.start[1]];
@@ -1343,7 +1390,7 @@ export function MapCanvas({
         }
       };
       const onUp = (e: PointerEvent) => {
-        if (settlementPtr.up(e)) return;
+        if (settlementPtr.up(e) || worldPtr.up(e)) return;
         if (areaStroke) {
           const points = areaStroke;
           resetArea();
@@ -1475,6 +1522,7 @@ export function MapCanvas({
       resetWall.current = () => undefined;
       resetAreaRef.current = () => undefined;
       resetSettlement.current = () => undefined;
+      resetWorld.current = () => undefined;
       dropToCell.current = () => [0, 0];
       offEvents?.();
       void init.then(() => {
