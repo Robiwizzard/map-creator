@@ -187,6 +187,8 @@ export interface Marker {
   id: string;
   /** Content still to be generated on the first click (a building interior): see lazyMarker.ts. */
   lazy?: LazySpec;
+  /** Settlement lot this marker was made for (ticket 42); kept after the building is generated. */
+  lotId?: string;
   /** The child map the lazy flow itself created and linked (only that one may be reused or deleted by it). */
   lazyChild?: string;
   /** Settlement markers: forces the kind of map created, overriding the project's size rule. */

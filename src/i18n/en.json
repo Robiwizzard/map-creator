@@ -459,6 +459,7 @@
   "history.addSettlement": "Draw settlement item",
   "history.addGate": "Place gate",
   "history.splitBlock": "Split block",
+  "lots.warn.unit": "Grid unit \"{unit}\" is not a length: assuming 1 cell = 5 ft for lot buildings.",
   "history.moveSettlement": "Move settlement items",
   "history.moveSettlementVertex": "Move vertex",
   "history.setSettlementProps": "Edit settlement items",

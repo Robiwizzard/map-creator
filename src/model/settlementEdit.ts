@@ -1,6 +1,8 @@
 import { t } from '../i18n';
-import type { Command } from './commands';
+import { composeCommands, type Command } from './commands';
+import { lotMarkersCommand } from './lotMarkers';
 import { targetLayer } from './layers';
+import { ENTERABLE_LOT_TYPES } from './lotTypes';
 import { loadMap } from './mapActions';
 import { ProjectError, type ProjectSession } from './projectIO';
 import {
@@ -300,6 +302,22 @@ function build(
   return { key, item: item as AnyItem };
 }
 
+/** The edit followed by a step that keeps the lazy building markers of the lots in line (ticket 42). */
+function lotMarkers(
+  session: ProjectSession,
+  doc: MapDoc,
+  levelId: string,
+  edit: Command,
+  syncIds: string[],
+  removeIds: string[] = [],
+): Command {
+  if (!syncIds.length && !removeIds.length) return edit;
+  return composeCommands(edit.label, [
+    edit,
+    lotMarkersCommand(session, doc, { levelId, syncIds, removeIds }),
+  ]);
+}
+
 /** Add one item to the layer its kind belongs on (or the active custom layer). */
 export function addSettlementItemCommand(
   session: ProjectSession,
@@ -316,7 +334,12 @@ export function addSettlementItemCommand(
     t('history.addSettlement'),
     (_l, s) => ({ ...s, [key]: [...items(s, key), item] }),
   );
-  return Object.assign(cmd, { itemId: item.id });
+  const withMarker =
+    key === 'lots' &&
+    ENTERABLE_LOT_TYPES.includes((item as unknown as { buildingType: string }).buildingType)
+      ? lotMarkers(session, doc, level.id, cmd, [item.id])
+      : cmd;
+  return Object.assign(withMarker, { itemId: item.id });
 }
 
 /** Nearest street within reach of a point, for linking a gate to its road. */
@@ -419,7 +442,10 @@ export function splitBlockCommand(
       ],
     }),
   );
-  return Object.assign(cmd, { lotIds: newLots.map((l) => l.id) });
+  const lotIds = newLots.map((l) => l.id);
+  return Object.assign(lotMarkers(session, doc, level.id, cmd, lotIds, target ? [target.id] : []), {
+    lotIds,
+  });
 }
 
 // ---- move, vertices ----
@@ -454,7 +480,7 @@ export function moveSettlementItemsCommand(
     ...all.lots.filter((l) => ids.has(l.blockId) && !ids.has(l.id)).map((l) => l.id),
   ]);
   const walls = new Map(all.walls.map((w) => [w.id, w]));
-  return settlementCommand(
+  const moved = settlementCommand(
     session,
     doc,
     { levelId: opts.levelId, ids: opts.ids, touch: [...follow] },
@@ -469,6 +495,8 @@ export function moveSettlementItemsCommand(
         return shiftItem(i, opts.delta);
       }),
   );
+  const lotIds = all.lots.filter((l) => ids.has(l.id) || follow.has(l.id)).map((l) => l.id);
+  return lotMarkers(session, doc, levelOf(doc, opts.levelId).id, moved, lotIds);
 }
 
 /** Move one vertex of a wall, street, block, lot, river, water body or area landmark. */
@@ -488,7 +516,7 @@ export function moveSettlementVertexCommand(
   const wall = found.key === 'walls' ? (found.item as SettlementWall) : undefined;
   const gates = wall ? levelContent(doc, level.id).gates.filter((g) => g.wallId === wall.id) : [];
   const gateIds = new Set(gates.map((g) => g.id));
-  return settlementCommand(
+  const edit = settlementCommand(
     session,
     doc,
     { levelId: level.id, ids: [opts.id], touch: [...gateIds] },
@@ -510,6 +538,7 @@ export function moveSettlementVertexCommand(
         return i;
       }),
   );
+  return found.key === 'lots' ? lotMarkers(session, doc, level.id, edit, [opts.id]) : edit;
 }
 
 // ---- properties ----
@@ -577,9 +606,13 @@ export function setSettlementPropsCommand(
       for (const i of items(l.settlement, k))
         if (ids.has(i.id) && applyPatch(k, i, opts.patch)) any = true;
   if (!any) throw new ProjectError(t('settlement.error.nothing'));
-  return settlementCommand(session, doc, opts, t('history.setSettlementProps'), (_l, s) =>
+  const edit = settlementCommand(session, doc, opts, t('history.setSettlementProps'), (_l, s) =>
     mapItems(s, (k, i) => (ids.has(i.id) ? (applyPatch(k, i, opts.patch) ?? i) : i)),
   );
+  // A changed building type adds, retypes or (when not yet generated) drops the lot's marker.
+  return opts.patch.buildingType === undefined
+    ? edit
+    : lotMarkers(session, doc, levelOf(doc, opts.levelId).id, edit, opts.ids);
 }
 
 // ---- delete, duplicate ----
@@ -601,7 +634,7 @@ export function deleteSettlementItemsCommand(
     all.gates.filter((g) => !gone.has(g.id) && g.roadId && gone.has(g.roadId)).map((g) => g.id),
   );
   const extra = [...gone].filter((id) => !opts.ids.includes(id));
-  return settlementCommand(
+  const edit = settlementCommand(
     session,
     doc,
     { levelId: opts.levelId, ids: opts.ids, touch: [...extra, ...unlink] },
@@ -617,6 +650,8 @@ export function deleteSettlementItemsCommand(
         return i;
       }),
   );
+  const lotIds = all.lots.filter((l) => gone.has(l.id)).map((l) => l.id);
+  return lotMarkers(session, doc, levelOf(doc, opts.levelId).id, edit, [], lotIds);
 }
 
 /** Items that `duplicateSettlementItemsCommand` can copy (a gate needs its own spot on a wall). */
@@ -683,7 +718,9 @@ export function duplicateSettlementItemsCommand(
       return out;
     },
   );
-  return Object.assign(cmd, { newIds: requested.map((id) => idMap.get(id)!) });
+  return Object.assign(lotMarkers(session, doc, level.id, cmd, [...idMap.values()]), {
+    newIds: requested.map((id) => idMap.get(id)!),
+  });
 }
 
 // ---- session helper ----

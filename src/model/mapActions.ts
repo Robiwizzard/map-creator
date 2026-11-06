@@ -1,6 +1,12 @@
 import { t } from '../i18n';
 import type { Command } from './commands';
-import { ProjectError, newMapDoc, readMapFile, type ProjectSession } from './projectIO';
+import {
+  ProjectError,
+  SETTLEMENT_DEFAULT_GRID,
+  newMapDoc,
+  readMapFile,
+  type ProjectSession,
+} from './projectIO';
 import { addMap, deleteMap, renameMap, type NewMapInput } from './tree';
 import type { Grid, MapDoc, MapRef } from './types';
 
@@ -39,7 +45,9 @@ export function createMapCommand(
   ref: MapRef;
 } {
   const { project: next, ref } = addMap(session.project, input);
-  const doc = newMapDoc(ref, next.grid);
+  // Settlement plans are drawn in lots and streets: default to 10 m cells, so generated
+  // buildings (ticket 42) get viable interiors instead of the 5 ft project grid.
+  const doc = newMapDoc(ref, input.kind === 'settlement' ? SETTLEMENT_DEFAULT_GRID : next.grid);
   return {
     ref,
     label: t('history.createMap', { name: input.name }),

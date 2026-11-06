@@ -163,9 +163,11 @@ describe('snapshot', () => {
 });
 
 describe('grid settings', () => {
-  it('new maps default to the project grid and grid changes undo', async () => {
+  it('new maps default to the project grid (settlements: 10 m) and grid changes undo', async () => {
     const s = await createProject(new MemoryProjectStore(), 'W');
-    const town = await createMap(s, { name: 'Town', kind: 'settlement', parent: 'world' });
+    const town = await createMap(s, { name: 'Town', kind: 'battlemap', parent: 'world' });
+    const plan = await createMap(s, { name: 'Plan', kind: 'settlement', parent: 'world' });
+    expect(s.maps.get(plan.id)!.grid).toEqual({ type: 'square', size: 10, unit: 'm' });
     expect(s.maps.get(town.id)!.grid).toEqual(s.project.grid);
     await setGridInSession(s, town.id, { type: 'hex-flat', size: 1, unit: 'mi', overlay: false });
     expect(s.maps.get(town.id)!.grid).toEqual({

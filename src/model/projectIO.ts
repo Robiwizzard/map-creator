@@ -9,6 +9,8 @@ export const PROJECT_FILE = 'project.json';
 export const ROOT_MAP_ID = 'world';
 export const PROJECT_DIRS = ['maps', 'assets', 'exports', 'snapshots'];
 export const DEFAULT_GRID: Grid = { type: 'square', size: 5, unit: 'ft' };
+/** New settlement maps: one cell is 10 m (about 6.5 battlemap cells), so lots make roomy buildings. */
+export const SETTLEMENT_DEFAULT_GRID: Grid = { type: 'square', size: 10, unit: 'm' };
 
 /** Error whose message is already a localized, user-facing string. */
 export class ProjectError extends Error {}

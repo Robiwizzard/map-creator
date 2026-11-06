@@ -1,4 +1,7 @@
-import { DEFAULT_STREET_WIDTH, type WardType } from '../../model/settlement';
+import { t } from '../../i18n';
+import { composeCommands } from '../../model/commands';
+import { lotMarkersCommand } from '../../model/lotMarkers';
+import { DEFAULT_STREET_WIDTH, collectSettlement, type WardType } from '../../model/settlement';
 import {
   clipHalfPlane,
   distanceToPolyline,
@@ -403,7 +406,23 @@ export const settlementStructureGenerator: Generator<
     if (!s.streets.length) delete s.streets;
     return { settlement: s };
   },
-  toCommand: (out, target) => plainDataCommand(target, out),
+  toCommand: (out, target) => {
+    const data = plainDataCommand(target, out);
+    if (!out.settlement?.lots?.length) return data;
+    // Lots this accept adds (their ids are made when the data step runs) get lazy building markers.
+    const level = target.doc.levels.find((l) => l.id === target.levelId) ?? target.doc.levels[0];
+    const known = new Set(collectSettlement(level.layers).lots.map((l) => l.id));
+    const markers = lotMarkersCommand(target.session, target.doc, {
+      levelId: target.levelId,
+      syncIds: () =>
+        collectSettlement(
+          (target.doc.levels.find((l) => l.id === target.levelId) ?? target.doc.levels[0]).layers,
+        )
+          .lots.filter((l) => !known.has(l.id))
+          .map((l) => l.id),
+    });
+    return composeCommands(t('generators.history.accept'), [data, markers]);
+  },
   preview: (out, target) => plainPreviewLayers(target.doc, out),
 };
 
