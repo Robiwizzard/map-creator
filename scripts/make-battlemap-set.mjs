@@ -1068,6 +1068,24 @@ def('fence', {
   },
 });
 
+def('trap-plate', {
+  w: 1,
+  h: 1,
+  tags: ['trap', 'dungeon', 'floor'],
+  draw(i, v, sd) {
+    paint(i, box(70, 70, 46, 46, 3), STONES[v], { seed: sd, shadow: false });
+    fill(i, box(70, 70, 34, 34, 2), [96, 88, 80], 1, 1.5);
+    for (const [x, y] of [
+      [54, 54],
+      [86, 54],
+      [54, 86],
+      [86, 86],
+    ])
+      fill(i, circle(x, y, 4), [40, 34, 30], 0.9, 1);
+    fill(i, circle(70, 70, 10), [150, 40, 36], 0.8, 2);
+  },
+});
+
 // ---------- build ----------
 mkdirSync(outDir, { recursive: true });
 const AUTHOR = 'Map Creator project';

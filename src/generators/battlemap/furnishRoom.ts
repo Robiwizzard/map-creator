@@ -25,6 +25,8 @@ export const ROOM_TYPES = [
   'kitchen',
   'storage',
   'hall',
+  'crypt',
+  'prison-cell',
 ] as const;
 export type RoomType = (typeof ROOM_TYPES)[number];
 

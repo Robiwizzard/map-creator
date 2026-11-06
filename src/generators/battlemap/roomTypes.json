@@ -98,5 +98,25 @@
       { "tag": "brazier", "count": { "min": 0, "max": 2 }, "rule": "corner" },
       { "tag": "weapon-rack", "count": { "min": 0, "max": 2 }, "rule": "against-wall" }
     ]
+  },
+  "crypt": {
+    "items": [
+      { "tag": "altar", "required": true, "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      {
+        "tag": "pillar",
+        "count": { "min": 0, "max": 4, "per": 16 },
+        "rule": "away-from-wall",
+        "margin": 1
+      },
+      { "tag": "brazier", "count": { "min": 0, "max": 2 }, "rule": "corner" },
+      { "tag": "chest", "count": { "min": 0, "max": 2 }, "rule": "against-wall" }
+    ]
+  },
+  "prison-cell": {
+    "items": [
+      { "tag": "bed", "required": true, "count": { "min": 1, "max": 1 }, "rule": "against-wall" },
+      { "tag": "bench", "count": { "min": 0, "max": 1 }, "rule": "against-wall" },
+      { "tag": "barrel", "count": { "min": 0, "max": 1 }, "rule": "corner" }
+    ]
   }
 }

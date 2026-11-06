@@ -44,7 +44,7 @@ Summary: 14 of 27 rows OK, 0 with real art, 14 placeholder-only, 13 MISSING.
 | Shop / smithy | 8 (0) | 6 (0) | 3 (0) | OK | placeholder |
 | Temple | 5 (0) | 5 (0) | 2 (0) | OK | placeholder |
 | Keep hall | 10 (0) | 3 (0) | 2 (0) | OK | placeholder |
-| Dungeon | 0 (0) ! | 4 (0) | 2 (0) | MISSING | - |
+| Dungeon | 1 (0) ! | 4 (0) | 2 (0) | MISSING | - |
 | Cave | 0 (0) ! | 2 (0) | 1 (0) | MISSING | - |
 | Forest clearing | 10 (0) | 3 (0) | n/a | OK | placeholder |
 | Road | 0 (0) ! | 3 (0) | n/a | MISSING | - |
