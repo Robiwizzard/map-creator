@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FMG_TO_APP_BIOME, WORLD_BIOMES, biomeIndex } from './biomes';
 import { HEIGHTMAP_TEMPLATE_IDS } from './heightmapTemplates';
-import { generateWorld } from './pipeline';
+import { generatePhysicalWorld } from './pipeline';
 import { SEA_LEVEL, type WorldBiomeData } from './types';
 
 const W = 1000;
@@ -12,7 +12,7 @@ const SEEDS = ['alpha', 'bravo', 'charlie'];
 const worlds: { template: string; seed: string; world: WorldBiomeData }[] = [];
 for (const template of HEIGHTMAP_TEMPLATE_IDS) {
   for (const seed of SEEDS) {
-    worlds.push({ template, seed, world: generateWorld(seed, template, CELLS, W, H) });
+    worlds.push({ template, seed, world: generatePhysicalWorld(seed, template, CELLS, W, H) });
   }
 }
 
@@ -166,7 +166,7 @@ describe('world physical pipeline', () => {
       ['s5', 'pangea'],
     ];
     for (const [seed, template] of cases) {
-      const world = generateWorld(seed, template as never, 5000, W, H);
+      const world = generatePhysicalWorld(seed, template as never, 5000, W, H);
       expect(checkRivers(world), `${template}/${seed}`).toEqual([]);
     }
   });
@@ -212,14 +212,14 @@ describe('world physical pipeline', () => {
 
   it('gives identical output for the same seed and different output for another', () => {
     for (const template of ['continents', 'archipelago', 'volcano'] as const) {
-      const a = generateWorld('same', template, CELLS, W, H);
-      const b = generateWorld('same', template, CELLS, W, H);
+      const a = generatePhysicalWorld('same', template, CELLS, W, H);
+      const b = generatePhysicalWorld('same', template, CELLS, W, H);
       expect(Array.from(b.biome)).toEqual(Array.from(a.biome));
       expect(Array.from(b.flux)).toEqual(Array.from(a.flux));
       expect(Array.from(b.prec)).toEqual(Array.from(a.prec));
       expect(b.rivers).toEqual(a.rivers);
       expect(b.features).toEqual(a.features);
-      const c = generateWorld('other', template, CELLS, W, H);
+      const c = generatePhysicalWorld('other', template, CELLS, W, H);
       expect(Array.from(c.heights)).not.toEqual(Array.from(a.heights));
     }
   });

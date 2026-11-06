@@ -121,3 +121,112 @@ export interface WorldBiomeData extends WorldRiversData {
   fmgBiome: Uint8Array;
   biome: Uint8Array;
 }
+
+/** The burg size vocabulary of the app (same list as the settlement generator). */
+export type BurgSize = 'hamlet' | 'village' | 'town' | 'city' | 'capital';
+
+export type CultureType =
+  'Generic' | 'Hunting' | 'Highland' | 'River' | 'Lake' | 'Naval' | 'Nomadic';
+
+/** Index 0 of `cultures` is "Wildlands" (cells nobody lives in). */
+export interface WorldCulture {
+  i: number;
+  name: string;
+  /** Cell the culture grew from (-1 for Wildlands). */
+  center: number;
+  type: CultureType;
+  expansionism: number;
+  /** Number of land cells of this culture. */
+  cells: number;
+}
+
+/** A settlement. Index 0 of `burgs` is an unused placeholder; a capital's id equals its state's id. */
+export interface WorldBurg {
+  i: number;
+  name: string;
+  cell: number;
+  /** Position: the centre of its cell. */
+  x: number;
+  y: number;
+  culture: number;
+  /** State id, 0 if the burg lies outside every state. */
+  state: number;
+  capital: boolean;
+  port: boolean;
+  /** Feature id of the water body a port trades on (0 if not a port). */
+  portWater: number;
+  /** Urban population in people. */
+  population: number;
+  size: BurgSize;
+}
+
+/** Index 0 of `states` is "Neutrals" (land without a state). */
+export interface WorldState {
+  i: number;
+  name: string;
+  type: CultureType;
+  /** Burg id of the capital (equals `i`). */
+  capital: number;
+  center: number;
+  culture: number;
+  expansionism: number;
+  cells: number;
+  /** Ids of bordering states (land adjacency). */
+  neighbors: number[];
+  provinces: number[];
+}
+
+/** Index 0 of `provinces` is unused. */
+export interface WorldProvince {
+  i: number;
+  state: number;
+  center: number;
+  /** Burg the province is centred on (0 for a province without one). */
+  burg: number;
+  name: string;
+  cells: number;
+}
+
+export type RouteGroup = 'roads' | 'trails' | 'searoutes';
+
+/** A route as a chain of adjacent cells. Roads/trails run over land, sea routes over water between ports. */
+export interface WorldRoute {
+  i: number;
+  group: RouteGroup;
+  /** Land or water feature the route belongs to. */
+  feature: number;
+  cells: number[];
+}
+
+export type LabelKind = 'state' | 'province' | 'water';
+
+/** A label anchor: `id` is a state id, a province id or a water feature id; x/y is a cell centre. */
+export interface WorldLabel {
+  kind: LabelKind;
+  id: number;
+  text: string;
+  cell: number;
+  x: number;
+  y: number;
+}
+
+/** After the human geography. */
+export interface WorldSocietyData extends WorldBiomeData {
+  /** Cell area in map units squared. */
+  area: Float32Array;
+  /** Suitability for settling (Azgaar's `cells.s`) and rural population score per cell. */
+  suitability: Int16Array;
+  population: Float32Array;
+  /** Number of water neighbours of a coastal land cell, else 0. */
+  harbor: Uint8Array;
+  cultureIds: Uint16Array;
+  cultures: WorldCulture[];
+  burgIds: Uint16Array;
+  burgs: WorldBurg[];
+  stateIds: Uint16Array;
+  states: WorldState[];
+  provinceIds: Uint16Array;
+  provinces: WorldProvince[];
+  routes: WorldRoute[];
+  labels: WorldLabel[];
+}
