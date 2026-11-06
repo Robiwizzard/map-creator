@@ -22,6 +22,8 @@ export interface WorldTool {
   /** Brush radius in cells. */
   radius: number;
   strength: number;
+  /** The region tool has a selected region (the pointer drops its own preview when this turns false). */
+  hasRegion?: boolean;
 }
 
 export const WORLD_RADIUS_RANGE = { min: 0.5, max: 8, step: 0.5 } as const;

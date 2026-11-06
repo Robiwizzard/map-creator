@@ -62,6 +62,7 @@ import '../generators/battlemap/outdoorScatter';
 import '../generators/settlement/villageLayout';
 import '../generators/settlement/settlementStructure';
 import '../generators/world/worldGenerator';
+import '../generators/world/continentGenerator';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { LicensesPanel } from './LicensesPanel';

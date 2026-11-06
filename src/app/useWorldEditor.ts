@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DEFAULT_WORLD_SETTINGS,
   isFeatureMode,
@@ -54,7 +54,14 @@ export function useWorldEditor(ctx: Ctx) {
   const [continentName, setContinentName] = useState('');
   const [density, setDensity] = useState<number>(DEFAULT_CONTINENT_DENSITY);
   const active = ctx.doc?.kind === 'world' && ctx.hasTerrain && mode !== 'off';
-  const tool: WorldTool | null = active ? { mode: mode as WorldToolMode, radius, strength } : null;
+  const tool: WorldTool | null = active
+    ? { mode: mode as WorldToolMode, radius, strength, hasRegion: !!region }
+    : null;
+
+  // A region belongs to the world it was dragged on: another map must not be cropped with it.
+  useEffect(() => {
+    setRegion(null);
+  }, [ctx.activeId]);
 
   const onEdit = (edit: TerrainEdit) => {
     const { activeId, levelId } = ctx;

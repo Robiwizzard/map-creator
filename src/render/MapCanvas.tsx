@@ -805,6 +805,11 @@ export function MapCanvas({
   useEffect(() => resetSettlement.current(), [settlementKey, mapId]);
   const worldKey = `${worldTool?.mode}/${worldTool?.radius}`;
   useEffect(() => resetWorld.current(), [worldKey, mapId]);
+  // The selected region was cleared (a continent was created): drop the pointer's preview too.
+  const worldHasRegion = worldTool?.hasRegion;
+  useEffect(() => {
+    if (worldHasRegion === false) resetWorld.current();
+  }, [worldHasRegion]);
 
   const file = background?.file;
   useEffect(() => {

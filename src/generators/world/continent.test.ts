@@ -50,6 +50,59 @@ const square: Pt[] = [
   [0, 10],
 ];
 
+describe('cropContinent geometry', () => {
+  it('places the crop mesh at world scale: cells inside the region, coast between land and sea cells', () => {
+    for (const seed of ['a', 'b', 'c']) {
+      const { w, src } = sourceOf(seed);
+      const region = rect(w.terrain, 0.3 + (seed.charCodeAt(0) % 3) * 0.2, 0.4, 0.5);
+      for (const density of [4, 16]) {
+        const crop = cropContinent(src, { region, seed, density });
+        const t = decodeTerrain(crop.world.terrain);
+        const s = crop.scale;
+        const label = `${seed} d${density}`;
+        // Cell centres mapped back to world coordinates lie in the region (about one fine cell of slack).
+        const tol = 1.5 / Math.sqrt(density);
+        const edges = region.map((p, i) => [p, region[(i + 1) % region.length]] as [Pt, Pt]);
+        const edgeDist = (p: Pt) =>
+          Math.min(
+            ...edges.map(([a, b]) => {
+              const dx = b[0] - a[0];
+              const dy = b[1] - a[1];
+              const k = Math.max(
+                0,
+                Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)),
+              );
+              return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy);
+            }),
+          );
+        let outside = 0;
+        for (let i = 0; i < t.count; i++) {
+          const p: Pt = [
+            crop.origin[0] + t.centers[2 * i] / s,
+            crop.origin[1] + t.centers[2 * i + 1] / s,
+          ];
+          if (!pointInPolygon(p, region) && edgeDist(p) > tol) outside++;
+        }
+        expect(outside, `cells outside region ${label}`).toBe(0);
+        // Every coast vertex has both a land and a sea cell centre within about 1 world cell.
+        for (const c of crop.world.coasts)
+          for (const p of c.points) {
+            // Next to the region edge one side of the coast has no cells: not measured.
+            if (edgeDist([crop.origin[0] + p[0] / s, crop.origin[1] + p[1] / s]) < 1.5) continue;
+            let land = Infinity;
+            let sea = Infinity;
+            for (let i = 0; i < t.count; i++) {
+              const dd = Math.hypot(t.centers[2 * i] - p[0], t.centers[2 * i + 1] - p[1]);
+              if (t.heights[i] >= 20) land = Math.min(land, dd);
+              else sea = Math.min(sea, dd);
+            }
+            expect(Math.max(land, sea), `coast vertex ${label}`).toBeLessThanOrEqual(1.25 * s);
+          }
+      }
+    }
+  }, 60000);
+});
+
 describe('clipPolyline', () => {
   it('cuts a line at the polygon edge', () => {
     const r = clipPolyline(

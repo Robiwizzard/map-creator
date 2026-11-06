@@ -212,6 +212,11 @@ export function cropContinent(src: CropSource, opts: ContinentOptions): Continen
   const height = Math.max(1, Math.round(hCells * unit));
   const target = density * worldCells;
   const fromUnits = (p: Point): Pt => [p[0] / unit - wCells / 2, p[1] / unit - hCells / 2];
+  // Mesh points are already in continent units (centred): they only need rounding.
+  const fromMesh = (p: Point): Pt => {
+    const c = fromUnits(p);
+    return [round(c[0]), round(c[1])];
+  };
   const inRegion = (p: Pt): boolean => {
     const w: Pt = [origin[0] + p[0] / scale, origin[1] + p[1] / scale];
     return pointInPolygon(w, region) && inWorld(w);
@@ -251,7 +256,7 @@ export function cropContinent(src: CropSource, opts: ContinentOptions): Continen
   const cultures = new Uint16Array(n);
   let near = 0;
   mesh.keep.forEach((src_i, i) => {
-    const c = toCont(fromUnits(mesh.points[src_i]));
+    const c = fromMesh(mesh.points[src_i]);
     centers[2 * i] = c[0];
     centers[2 * i + 1] = c[1];
     const wx = origin[0] + c[0] / scale;
@@ -288,7 +293,7 @@ export function cropContinent(src: CropSource, opts: ContinentOptions): Continen
       if (idx === undefined) {
         idx = verts.length / 2;
         vertexIndex.set(v, idx);
-        const p = toCont(fromUnits(mesh.vp[v]));
+        const p = fromMesh(mesh.vp[v]);
         verts.push(p[0], p[1]);
       }
       ringList.push(idx);

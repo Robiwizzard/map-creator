@@ -7,7 +7,8 @@
 // no river downcutting, meandering, names, types or locked rivers; river length is measured through
 // the cell centres; the seeded data replaces Math.random (the river step uses none); a river that
 // ends on land (it joined a tiny river that was dropped) is continued down its flow path to the
-// water, and the depression filling keeps its partial result instead of discarding it.
+// water, and the depression filling keeps its partial result instead of discarding it; the flux
+// threshold can be tuned (continent refinement, ticket 52).
 import { DEFAULT_CLIMATE, type WorldClimateOptions } from './options';
 import {
   SEA_LEVEL,
@@ -42,7 +43,10 @@ const round = (v: number, d = 0): number => {
 export function generateRivers(
   data: WorldClimateData,
   options: WorldClimateOptions = DEFAULT_CLIMATE,
+  /** `minFlux`: flux a cell needs to carry a river (default: the world's). The continent refinement lowers it. */
+  tuning: { minFlux?: number } = {},
 ): WorldRiversData {
+  const minFlux = tuning.minFlux ?? MIN_FLUX_TO_FORM_RIVER;
   const { grid, heights, featureIds, distance, haven, temp, prec } = data;
   const { c: neighbors, b: border } = grid.cells;
   const n = heights.length;
@@ -184,7 +188,7 @@ export function generateRivers(
     if (min === undefined || h[i] <= h[min]) continue; // depressed cell
 
     flowNext[i] = min; // also for small flux: a river that ends here is continued along it
-    if (flux[i] < MIN_FLUX_TO_FORM_RIVER) {
+    if (flux[i] < minFlux) {
       if (h[min] >= SEA_LEVEL) flux[min] += flux[i];
       continue;
     }

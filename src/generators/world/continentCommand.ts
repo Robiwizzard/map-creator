@@ -101,30 +101,26 @@ export async function createContinentFromRegion(
   const regionMarkerId = newId('marker', new Set(world.markers.map((m) => m.id)));
   const markers: Marker[] = result.markers.map((m, i) => ({ ...m, id: ids[i] }));
 
-  let fill: Command | undefined;
+  // Filled once. The create command keeps its map object across undo and redo, so later edits to
+  // the continent survive them; undoing only removes the map with its content (as createMapCommand).
+  let filled = false;
   const populate: Command = {
     label: t('history.createContinent'),
     do() {
+      if (filled) return;
       const doc = session.maps.get(childId);
       if (!doc) throw new ProjectError(t('markers.error.missing'));
       doc.grid = { type: 'hex-flat', size: result.cellMiles, unit: 'mi' };
       doc.seed = world.seed ?? world.id;
       doc.source = { worldMapId, region };
       doc.generator = { id: 'continent', params: { density }, accepted: true };
-      fill = worldDataCommand({ session, doc, levelId: doc.levels[0].id }, result.world);
-      fill.do();
+      worldDataCommand({ session, doc, levelId: doc.levels[0].id }, result.world).do();
       doc.markers = markers.map((m) => ({ ...m }));
       session.markDirty(childId);
+      filled = true;
     },
     undo() {
-      // The map goes with the create command; leave it as a fresh one in case it is redone.
-      fill?.undo();
-      const doc = session.maps.get(childId);
-      if (doc) {
-        doc.markers = [];
-        delete doc.source;
-        delete doc.generator;
-      }
+      // Nothing to do: the map goes with the create command and keeps its content for a redo.
     },
   };
   const link: Command = {
