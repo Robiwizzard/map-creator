@@ -8,6 +8,7 @@ import type {
   Layer,
   LayerType,
   Level,
+  MapKind,
   AreaRun,
   BuildingMeta,
   MapDoc,
@@ -73,6 +74,8 @@ export interface Generator<P, Out> {
    * an area, so they are recorded as an entry of the map's `areaRuns` instead.
    */
   scope?: 'map' | 'local';
+  /** Map kinds this generator works on (default: any). Others get a clear error. */
+  mapKinds?: MapKind[];
   /** i18n key of the generator's name. */
   nameKey: string;
   paramsSchema: ParamsSchema;
@@ -142,6 +145,9 @@ export interface PlainSettlement {
   rivers?: NoId<River>[];
   waterBodies?: NoId<WaterBody>[];
   wards?: NoId<Ward>[];
+  /** Blocks have a local `key`; lots name their block by it. */
+  blocks?: { key: string; points: Point[] }[];
+  lots?: { blockKey: string; points: Point[]; buildingType: string }[];
 }
 export interface PlainOutput {
   settlement?: PlainSettlement;
@@ -338,6 +344,23 @@ function buildPlainSettlement(
       class: st.class,
       visibility: 'player',
     });
+  const blockIds = new Map<string, string>();
+  for (const bl of plain.blocks ?? []) {
+    const id = uid('block', taken);
+    blockIds.set(bl.key, id);
+    add('blocks', { id, points: cp(bl.points), visibility: 'player' });
+  }
+  for (const lot of plain.lots ?? []) {
+    const blockId = blockIds.get(lot.blockKey);
+    if (!blockId) throw new Error(t('layers.error.missing'));
+    add('lots', {
+      id: uid('lot', taken),
+      points: cp(lot.points),
+      buildingType: lot.buildingType,
+      blockId,
+      visibility: 'player',
+    });
+  }
   const simple = [
     ['landmarks', 'landmark', plain.landmarks],
     ['rivers', 'river', plain.rivers],
@@ -629,6 +652,8 @@ export class GeneratorRun<P, Out> {
   /** Run the generator with the current seed and params. Does not change the map. */
   preview(): Out {
     const { doc, levelId, library, area } = this.deps;
+    if (this.gen.mapKinds && !this.gen.mapKinds.includes(doc.kind))
+      throw new Error(t('generators.error.mapKind'));
     this.output = this.gen.run({
       rng: createRng(this.seed),
       params: this.params,

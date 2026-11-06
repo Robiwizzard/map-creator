@@ -15,6 +15,7 @@ import {
   type SettlementKey,
   type SettlementWall,
   type StreetClass,
+  type WardType,
 } from './settlement';
 import {
   distanceToPolyline,
@@ -524,6 +525,7 @@ export interface SettlementPatch {
   type?: LandmarkType;
   name?: string;
   waterKind?: 'coast' | 'lake';
+  wardType?: WardType;
   roadId?: string | null;
   /** Walls: towers at every vertex, or none. */
   towers?: boolean;
@@ -555,6 +557,7 @@ function applyPatch(k: SettlementKey, i: AnyItem, p: SettlementPatch): AnyItem |
     if (p.type !== undefined) set('type', p.type);
     if (p.name !== undefined) set('name', p.name || undefined);
   }
+  if (k === 'wards' && p.wardType !== undefined) set('wardType', p.wardType);
   if (k === 'waterBodies' && p.waterKind !== undefined) set('kind', p.waterKind);
   if (k === 'gates' && p.roadId !== undefined) set('roadId', p.roadId || undefined);
   if (k === 'walls' && p.towers !== undefined) set('towers', p.towers ? copy(i.points ?? []) : []);

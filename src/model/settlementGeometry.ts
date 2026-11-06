@@ -138,3 +138,52 @@ export function splitPolygon(poly: Pt[], a: Pt, b: Pt): [Pt[], Pt[]] | null {
   if (out.some((pts) => pts.length < 3 || polygonArea(pts) < EPS)) return null;
   return out;
 }
+
+/** Keep the part of a polygon where `f(p) <= 0` (f linear). Sutherland-Hodgman, one plane. */
+export function clipHalfPlane(poly: Pt[], f: (p: Pt) => number): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const fa = f(a);
+    const fb = f(b);
+    if (fa <= 0) out.push(a);
+    if (fa <= 0 !== fb <= 0) {
+      const k = fa / (fa - fb);
+      out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
+    }
+  }
+  return out;
+}
+
+/** Intersection point of segments a-b and c-d, or null. */
+export function segmentHit(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
+  const rx = b[0] - a[0];
+  const ry = b[1] - a[1];
+  const sx = d[0] - c[0];
+  const sy = d[1] - c[1];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den;
+  const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + rx * t, a[1] + ry * t] : null;
+}
+
+/** Distance between segment a-b and a polygon: 0 when they touch, cross or the segment is inside. */
+export function segmentPolygonDistance(a: Pt, b: Pt, poly: Pt[]): number {
+  if (pointInPolygon(a, poly) || pointInPolygon(b, poly)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const c = poly[i];
+    const d = poly[(i + 1) % poly.length];
+    if (segmentHit(a, b, c, d)) return 0;
+    best = Math.min(
+      best,
+      nearestOnSegment(c, a, b).distance,
+      nearestOnSegment(d, a, b).distance,
+      nearestOnSegment(a, c, d).distance,
+      nearestOnSegment(b, c, d).distance,
+    );
+  }
+  return best;
+}

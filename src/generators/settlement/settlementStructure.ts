@@ -1,10 +1,12 @@
 import { DEFAULT_STREET_WIDTH, type WardType } from '../../model/settlement';
 import {
+  clipHalfPlane,
   distanceToPolyline,
   pointInPolygon,
   polygonArea,
   polygonCentroid,
 } from '../../model/settlementGeometry';
+import { bridgesFor, buildStreetsAndLots, rayHit } from './settlementTown';
 import {
   plainDataCommand,
   plainPreviewLayers,
@@ -20,7 +22,8 @@ import type { Rng } from '../rng';
  * outline (hull of a jittered ring), optional shore cut, walls with gates and main roads, a
  * river with bridges, plaza, temple and citadel, and wards as a clipped Voronoi of the outline
  * (each ward is the outline cut by half-planes, so the wards tile the outline exactly).
- * Streets, blocks and lots come in ticket 40.
+ * With `streets` on, ticket 40's step (settlementTown.ts) adds the street network, blocks and
+ * lots in the same run, so one seed gives one complete town.
  */
 
 export const SETTLEMENT_SIZES = ['hamlet', 'village', 'town', 'city', 'capital'] as const;
@@ -38,6 +41,8 @@ export interface SettlementStructureParams {
   plaza: boolean;
   temple: boolean;
   citadel: boolean;
+  /** Also generate the street network, blocks and lots (ticket 40). */
+  streets: boolean;
 }
 
 export type SettlementStructureOutput = PlainOutput & { settlement: PlainSettlement };
@@ -95,23 +100,6 @@ function convexHull(pts: Pt[]): Pt[] {
   return [...build(p), ...build([...p].reverse())];
 }
 
-/** Keep the part of a polygon where `f(p) <= 0` (f linear). Sutherland-Hodgman, one plane. */
-function clipHalfPlane(poly: Pt[], f: (p: Pt) => number): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const fa = f(a);
-    const fb = f(b);
-    if (fa <= 0) out.push(a);
-    if (fa <= 0 !== fb <= 0) {
-      const k = fa / (fa - fb);
-      out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
-    }
-  }
-  return out;
-}
-
 /** Voronoi cell of `sites[i]` inside the convex `outline`. */
 export function voronoiCell(outline: Pt[], sites: Pt[], i: number): Pt[] {
   let cell = outline;
@@ -125,35 +113,6 @@ export function voronoiCell(outline: Pt[], sites: Pt[], i: number): Pt[] {
     cell = clipHalfPlane(cell, (p) => (p[0] - m[0]) * nx + (p[1] - m[1]) * ny);
   }
   return cell;
-}
-
-/** First hit of the ray `origin + t * u` (t > 0) with the polygon boundary. */
-function rayHit(poly: Pt[], origin: Pt, u: Pt): Pt {
-  let best = Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const ex = b[0] - a[0];
-    const ey = b[1] - a[1];
-    const den = u[0] * ey - u[1] * ex;
-    if (Math.abs(den) < 1e-12) continue;
-    const t = ((a[0] - origin[0]) * ey - (a[1] - origin[1]) * ex) / den;
-    const s = ((a[0] - origin[0]) * u[1] - (a[1] - origin[1]) * u[0]) / den;
-    if (t > 1e-9 && s >= -1e-9 && s <= 1 + 1e-9 && t < best) best = t;
-  }
-  return add(origin, u, best === Infinity ? 0 : best);
-}
-
-function segmentHit(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
-  const rx = b[0] - a[0];
-  const ry = b[1] - a[1];
-  const sx = d[0] - c[0];
-  const sy = d[1] - c[1];
-  const den = rx * sy - ry * sx;
-  if (Math.abs(den) < 1e-12) return null;
-  const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den;
-  const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + rx * t, a[1] + ry * t] : null;
 }
 
 /** Distance from a point to a polygon: 0 inside, else to its boundary. */
@@ -214,6 +173,7 @@ export const settlementStructureGenerator: Generator<
   SettlementStructureOutput
 > = {
   id: 'settlement-structure',
+  mapKinds: ['settlement'],
   nameKey: 'generators.settlement.name',
   paramsSchema: [
     {
@@ -238,6 +198,7 @@ export const settlementStructureGenerator: Generator<
     { key: 'plaza', labelKey: 'generators.settlement.plaza', type: 'boolean' },
     { key: 'temple', labelKey: 'generators.settlement.temple', type: 'boolean' },
     { key: 'citadel', labelKey: 'generators.settlement.citadel', type: 'boolean' },
+    { key: 'streets', labelKey: 'generators.settlement.streets', type: 'boolean' },
   ],
   defaults: {
     size: 'town',
@@ -249,6 +210,7 @@ export const settlementStructureGenerator: Generator<
     plaza: true,
     temple: true,
     citadel: true,
+    streets: true,
   },
   run({ rng, params: p }) {
     const R = RADIUS[p.size];
@@ -364,36 +326,7 @@ export const settlementStructureGenerator: Generator<
     });
 
     // Bridges where a road crosses the river.
-    if (riverPts) {
-      for (const st of s.streets) {
-        for (let i = 0; i + 1 < st.points.length; i++) {
-          for (let j = 0; j + 1 < riverPts.length; j++) {
-            const hit = segmentHit(st.points[i], st.points[i + 1], riverPts[j], riverPts[j + 1]);
-            if (!hit) continue;
-            if (landmarks.some((l) => l.type === 'bridge' && l.pos && dist(l.pos, hit) < 0.5))
-              continue;
-            const len = dist(st.points[i], st.points[i + 1]) || 1;
-            const ru: Pt = [
-              (st.points[i + 1][0] - st.points[i][0]) / len,
-              (st.points[i + 1][1] - st.points[i][1]) / len,
-            ];
-            const rv: Pt = [-ru[1], ru[0]];
-            const hl = riverWidth / 2 + 0.4;
-            const hw = st.width / 2 + 0.15;
-            landmarks.push({
-              type: 'bridge',
-              pos: hit,
-              points: [
-                add(add(hit, ru, -hl), rv, -hw),
-                add(add(hit, ru, hl), rv, -hw),
-                add(add(hit, ru, hl), rv, hw),
-                add(add(hit, ru, -hl), rv, hw),
-              ],
-            });
-          }
-        }
-      }
-    }
+    if (riverPts) bridgesFor(s.streets, riverPts, riverWidth, landmarks);
 
     // Citadel: at the edge, away from the river and the gates; on the wall for a fortress.
     let citadelPos: Pt | null = null;
@@ -466,6 +399,7 @@ export const settlementStructureGenerator: Generator<
     }
 
     s.landmarks = landmarks;
+    if (p.streets) buildStreetsAndLots(rng.fork('town'), s, C, p.plaza ? plazaR : null);
     if (!s.streets.length) delete s.streets;
     return { settlement: s };
   },

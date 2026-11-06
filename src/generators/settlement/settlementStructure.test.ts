@@ -147,7 +147,10 @@ describe('settlement structure generator', () => {
     const doc = s.maps.get(ref.id)!;
     const levelId = doc.levels[0].id;
     const before = JSON.stringify(doc.levels);
-    const r = new GeneratorRun(gen, { session: s, doc, levelId, library: new Map() }, 'seed-1');
+    const r = new GeneratorRun(gen, { session: s, doc, levelId, library: new Map() }, 'seed-1', {
+      ...gen.defaults,
+      streets: false,
+    });
     r.preview();
     expect(r.previewLayers().length).toBeGreaterThan(0);
     expect(JSON.stringify(doc.levels)).toBe(before);

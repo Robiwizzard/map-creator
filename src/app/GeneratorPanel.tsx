@@ -91,8 +91,9 @@ function Field(p: {
 
 /** Generator controls from a params schema, with seed, Re-roll, Preview, Accept and Cancel. */
 export function GeneratorPanel(p: Props) {
-  const [genId, setGenId] = useState(p.pending?.generatorId ?? p.generators[0]?.id);
-  const gen = p.generators.find((g) => g.id === genId);
+  const generators = p.generators.filter((g) => !g.mapKinds || g.mapKinds.includes(p.doc.kind));
+  const [genId, setGenId] = useState(p.pending?.generatorId ?? generators[0]?.id);
+  const gen = generators.find((g) => g.id === genId);
   const [, setRev] = useState(0);
   const bump = () => setRev((n) => n + 1);
   const run = useMemo(
@@ -158,9 +159,9 @@ export function GeneratorPanel(p: Props) {
   return (
     <fieldset className="grid-settings floor-panel generator-panel">
       <legend>{t('generators.title')}</legend>
-      {p.generators.length > 1 && (
+      {generators.length > 1 && (
         <select value={gen.id} disabled={!!p.pending} onChange={(e) => setGenId(e.target.value)}>
-          {p.generators.map((g) => (
+          {generators.map((g) => (
             <option key={g.id} value={g.id}>
               {t(g.nameKey)}
             </option>

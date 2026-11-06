@@ -10,6 +10,7 @@ import type {
   SettlementLabel,
   Street,
   StreetClass,
+  WardType,
   WaterBody,
 } from '../model/settlement';
 import type { Visibility } from '../model/types';
@@ -54,6 +55,16 @@ interface Props {
   onPatch: (patch: SettlementPatch) => void;
 }
 
+const WARD_TYPES: WardType[] = [
+  'market',
+  'craft',
+  'residential',
+  'rich',
+  'slum',
+  'docks',
+  'temple',
+  'military',
+];
 const STREET_CLASSES: StreetClass[] = ['main', 'street', 'alley'];
 const LANDMARK_TYPES: LandmarkType[] = [
   'plaza',
@@ -104,6 +115,7 @@ function Properties({ selected, onPatch }: Pick<Props, 'selected' | 'onPatch'>) 
   const labels = of<SettlementLabel>('labels');
   const landmarks = of<Landmark>('landmarks');
   const water = of<WaterBody>('waterBodies');
+  const wards = of<{ wardType: WardType }>('wards');
   const walls = of<{ points: unknown[]; towers: unknown[] }>('walls');
   return (
     <>
@@ -126,6 +138,22 @@ function Properties({ selected, onPatch }: Pick<Props, 'selected' | 'onPatch'>) 
             value={common(lots.map((l) => l.buildingType))}
             onChange={(buildingType) => onPatch({ buildingType })}
           />
+        </label>
+      )}
+      {wards.length > 0 && (
+        <label className="floor-row">
+          {t('settlement.ward.type')}
+          <select
+            value={common(wards.map((w) => w.wardType))}
+            onChange={(e) => onPatch({ wardType: e.target.value as WardType })}
+          >
+            <option value="" disabled hidden />
+            {WARD_TYPES.map((v) => (
+              <option key={v} value={v}>
+                {t(`settlement.ward.type.${v}`)}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {streets.length > 0 && (
@@ -323,7 +351,7 @@ export function SettlementPanel(p: Props) {
               value={s.landmarkType}
               onChange={(e) => set({ landmarkType: e.target.value as LandmarkType })}
             >
-              {LANDMARK_TYPES.map((v) => (
+              {LANDMARK_TYPES.filter((v) => v !== 'outline').map((v) => (
                 <option key={v} value={v}>
                   {t(`settlement.landmark.${v}`)}
                 </option>

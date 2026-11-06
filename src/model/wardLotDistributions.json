@@ -1,0 +1,50 @@
+{
+  "market": {
+    "lotWidth": 2,
+    "lotDepth": 2.6,
+    "blockMax": 40,
+    "types": { "shop": 5, "tavern-inn": 2, "house": 2, "smithy": 1, "warehouse": 1, "stable": 0.5 }
+  },
+  "craft": {
+    "lotWidth": 2,
+    "lotDepth": 2.6,
+    "blockMax": 45,
+    "types": { "smithy": 3, "shop": 3, "house": 3, "warehouse": 2, "stable": 1, "yard": 1 }
+  },
+  "residential": {
+    "lotWidth": 1.8,
+    "lotDepth": 2.4,
+    "blockMax": 45,
+    "types": { "house": 7, "garden": 1, "yard": 1, "shop": 0.5, "stable": 0.5 }
+  },
+  "rich": {
+    "lotWidth": 3,
+    "lotDepth": 3.4,
+    "blockMax": 55,
+    "types": { "house": 6, "garden": 3, "stable": 1, "shop": 0.5 }
+  },
+  "slum": {
+    "lotWidth": 1.5,
+    "lotDepth": 2.1,
+    "blockMax": 40,
+    "types": { "house": 5, "yard": 2, "ruin": 1.5, "warehouse": 0.5 }
+  },
+  "docks": {
+    "lotWidth": 2.4,
+    "lotDepth": 2.8,
+    "blockMax": 50,
+    "types": { "warehouse": 4, "tavern-inn": 2, "shop": 1.5, "house": 2, "smithy": 0.5 }
+  },
+  "temple": {
+    "lotWidth": 2,
+    "lotDepth": 2.6,
+    "blockMax": 45,
+    "types": { "house": 3, "garden": 2, "yard": 1, "shop": 1, "tavern-inn": 0.5 }
+  },
+  "military": {
+    "lotWidth": 2.2,
+    "lotDepth": 2.8,
+    "blockMax": 50,
+    "types": { "house": 3, "stable": 2, "smithy": 2, "warehouse": 2, "yard": 1 }
+  }
+}
