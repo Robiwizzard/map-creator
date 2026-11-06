@@ -1,6 +1,7 @@
 import { cellCorners, type Bounds } from '../editor/grid';
 import { itemPoints, SETTLEMENT_KEYS, type SettlementItem } from './settlement';
 import type { ProjectSession } from './projectIO';
+import { terrainSignature } from './world';
 import type { MapDoc, Marker } from './types';
 
 /**
@@ -75,6 +76,13 @@ function snapshot(doc: MapDoc): Snapshot {
           rect: rectOf(cellCorners({ a, b }, doc.grid) as Pt[], 0),
         });
       }
+      // Terrain is one entry with a short hash of its editable arrays: stringifying a 10k-cell
+      // terrain per edit would make every edit cost as much as the world is big.
+      if (ly.terrain)
+        items.set(`${base}/terrain`, {
+          sig: `${terrainSignature(ly.terrain)}|${vis}`,
+          rect: EVERYTHING,
+        });
       const wallRect = new Map<string, Bounds>();
       for (const w of ly.walls ?? []) {
         const rect = rectOf(w.points as Pt[], w.thickness || 1);

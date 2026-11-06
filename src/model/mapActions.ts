@@ -3,6 +3,7 @@ import type { Command } from './commands';
 import {
   ProjectError,
   SETTLEMENT_DEFAULT_GRID,
+  WORLD_DEFAULT_GRID,
   newMapDoc,
   readMapFile,
   type ProjectSession,
@@ -47,7 +48,15 @@ export function createMapCommand(
   const { project: next, ref } = addMap(session.project, input);
   // Settlement plans are drawn in lots and streets: default to 10 m cells, so generated
   // buildings (ticket 42) get viable interiors instead of the 5 ft project grid.
-  const doc = newMapDoc(ref, input.kind === 'settlement' ? SETTLEMENT_DEFAULT_GRID : next.grid);
+  // World maps get the hex-flat mile overlay (ticket 48).
+  const doc = newMapDoc(
+    ref,
+    input.kind === 'settlement'
+      ? SETTLEMENT_DEFAULT_GRID
+      : input.kind === 'world'
+        ? WORLD_DEFAULT_GRID
+        : next.grid,
+  );
   return {
     ref,
     label: t('history.createMap', { name: input.name }),

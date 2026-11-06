@@ -15,3 +15,5 @@ The user can reshape an accepted world (raise a mountain range, lower land into 
 
 ## Notes
 - Spec: Phase 6 "Editing tools: heightmap brush, coastline edits", done-when ("raise a mountain range").
+
+- Carry-over from ticket 48 review: (1) terrain changes use a parent-changed rect of EVERYTHING, so any terrain stroke flags every linked child — narrow it to the edited cells here. (2) In src/render/worldGraphics.ts `buildSymbols`, keep the symbol aspect ratio instead of forcing square sprites. (3) The world zoom-to-fit in MapCanvas.tsx runs for every world map; gate it on the map having terrain. (4) While a world preview is shown, hide the existing world layers so two worlds are not drawn on top of each other.

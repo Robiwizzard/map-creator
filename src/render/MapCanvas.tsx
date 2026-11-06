@@ -10,6 +10,7 @@ import {
   TilingSprite,
 } from 'pixi.js';
 import { buildSettlement } from './settlementGraphics';
+import { buildWorld, disposeWorld } from './worldGraphics';
 import { createSettlementPointer } from './settlementTool';
 import { drawSettlementSelection, selectedVertexAt } from './settlementSelection';
 import type { SettlementPick, SettlementTool } from '../editor/settlementTools';
@@ -818,6 +819,7 @@ export function MapCanvas({
       belowFloor.alpha = 0.3;
       const floor = new Container();
       const settlementLayer = new Container();
+      const worldLayer = new Container();
       const preview = new Graphics();
       const areaGfx = new Graphics();
       const walls = new Container();
@@ -831,6 +833,7 @@ export function MapCanvas({
         bgSprite,
         belowFloor,
         floor,
+        worldLayer,
         settlementLayer,
         objectsLayer,
         lightsLayer,
@@ -870,7 +873,13 @@ export function MapCanvas({
         belowFloor.addChild(...buildFloor(latest.current.belowLayers, g, as, tex));
         floor.addChild(...buildFloor(latest.current.layers, g, as, tex));
         settlementLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-        settlementLayer.addChild(buildSettlement(latest.current.layers));
+        worldLayer.removeChildren().forEach((c) => disposeWorld(c as Container));
+        // World maps draw their own terrain, water, borders, roads and labels (ticket 48).
+        if (latest.current.kind === 'world')
+          worldLayer.addChild(
+            buildWorld(latest.current.layers, { assets: as, getTexture: tex, cache: true }),
+          );
+        else settlementLayer.addChild(buildSettlement(latest.current.layers));
         objectsLayer.removeChildren().forEach((c) => c.destroy());
         objectsLayer.addChild(buildObjects(latest.current.layers, as, tex, latest.current.kind));
         lightsLayer.removeChildren().forEach((c) => c.destroy());
@@ -893,6 +902,9 @@ export function MapCanvas({
         let vp = viewports.current.get(id);
         if (!vp) {
           vp = { ...DEFAULT_VIEWPORT, x: app.screen.width / 2, y: app.screen.height / 2 };
+          // A generated world is about 80 x 45 cells: open zoomed out to show all of it.
+          if (latest.current.kind === 'world')
+            vp.scale = Math.max(1, Math.min(app.screen.width / 84, app.screen.height / 48));
           viewports.current.set(id, vp);
         }
         return vp;

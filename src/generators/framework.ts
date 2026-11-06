@@ -28,7 +28,9 @@ import {
   type Ward,
   type WaterBody,
 } from '../model/settlement';
+import type { PlainWorld } from '../model/world';
 import type { Area } from './area';
+import { worldDataCommand, worldPreviewLayers } from './world/worldCommand';
 import { buildOccupancy, type Occupancy } from './occupancy';
 import { createRng, newSeed, type Rng } from './rng';
 
@@ -151,6 +153,8 @@ export interface PlainSettlement {
 }
 export interface PlainOutput {
   settlement?: PlainSettlement;
+  /** A generated world (ticket 48): terrain, vectors, labels and burg markers; replaces the previous one. */
+  world?: PlainWorld;
   objects?: PlainObject[];
   walls?: PlainWall[];
   openings?: PlainOpening[];
@@ -390,6 +394,13 @@ type Slot = 'objects' | 'walls' | 'openings' | 'lights' | 'cells' | 'settlement'
  * with other commands. Undo puts back exactly what each touched layer held before.
  */
 export function plainDataCommand(target: GeneratorTarget, out: PlainOutput): Command {
+  if (out.world) {
+    const { world, ...rest } = out;
+    return composeCommands(t('generators.history.accept'), [
+      plainDataCommand(target, rest),
+      worldDataCommand(target, world),
+    ]);
+  }
   const { session, doc, levelId } = target;
   let built: Built | undefined;
   let before: Map<string, Pick<Layer, Slot>> | undefined;
@@ -545,6 +556,7 @@ export function plainPreviewLayers(doc: MapDoc, out: PlainOutput): Layer[] {
     for (const [id, st] of content)
       layers.push({ ...fakeLevel.layers.find((l) => l.id === id)!, base: false, settlement: st });
   }
+  if (out.world) layers.push(...worldPreviewLayers(out.world));
   if (out.lights?.length)
     layers.push({
       ...base('lights', 'lights'),

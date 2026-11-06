@@ -17,6 +17,17 @@ import {
 const ids = (s: { rootMap: { levels: { layers: { id: string }[] }[] } }) =>
   s.rootMap.levels[0].layers.map((l) => l.id);
 const SCALE = ['background', 'symbols', 'labels', 'markers', 'gm-notes'];
+const WORLD = [
+  'background',
+  'terrain',
+  'water',
+  'borders',
+  'roads',
+  'symbols',
+  'labels',
+  'markers',
+  'gm-notes',
+];
 const SETTLEMENT = [
   'background',
   'water',
@@ -40,9 +51,8 @@ describe('layers', () => {
       'markers',
       'gm-notes',
     ]);
-    for (const kind of ['world', 'continent'] as const) {
-      expect(baseLayers(kind).map((l) => l.id)).toEqual(SCALE);
-    }
+    expect(baseLayers('continent').map((l) => l.id)).toEqual(SCALE);
+    expect(baseLayers('world').map((l) => l.id)).toEqual(WORLD);
     expect(baseLayers('settlement').map((l) => l.id)).toEqual(SETTLEMENT);
     const layers = baseLayers('battlemap');
     expect(layers.find((l) => l.id === 'gm-notes')!.visibility).toBe('gm');
@@ -52,7 +62,7 @@ describe('layers', () => {
     expect(layers.every((l) => l.visible && l.base)).toBe(true);
 
     const s = await createProject(new MemoryProjectStore(), 'W');
-    expect(ids(s)).toEqual(SCALE);
+    expect(ids(s)).toEqual(WORLD);
     const ref = await createMap(s, { name: 'B', kind: 'battlemap', parent: 'world' });
     expect(s.maps.get(ref.id)!.levels[0].layers).toHaveLength(6);
   });
@@ -68,7 +78,7 @@ describe('layers', () => {
   it('adds, renames, deletes custom layers and undoes them', async () => {
     const s = await createProject(new MemoryProjectStore(), 'W');
     const id = await addLayerInSession(s, 'world', 'Roads', { index: 2 });
-    expect(ids(s)).toEqual(['background', 'symbols', id, 'labels', 'markers', 'gm-notes']);
+    expect(ids(s)).toEqual([...WORLD.slice(0, 2), id, ...WORLD.slice(2)]);
     await runLayerCommand(s, 'world', (d) => renameLayerCommand(s, d, id, 'Trails'));
     expect(s.rootMap.levels[0].layers[2].name).toBe('Trails');
     await runLayerCommand(s, 'world', (d) => deleteLayerCommand(s, d, id));
@@ -92,7 +102,7 @@ describe('layers', () => {
     const order = ids(s);
     expect(order.indexOf(a)).toBe(0);
     expect(order.indexOf(b)).toBe(3);
-    expect(order.filter((i) => i !== a && i !== b)).toEqual(SCALE);
+    expect(order.filter((i) => i !== a && i !== b)).toEqual(WORLD);
     expect(ids(await openProject(store))).toEqual(order);
   });
 

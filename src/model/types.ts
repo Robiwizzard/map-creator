@@ -1,6 +1,7 @@
 /** Core data model, spec §2.3. Positions are in grid-cell units (floats). */
 
 import type { SettlementContent } from './settlement';
+import type { TerrainData } from './world';
 
 export const PROJECT_VERSION = 1;
 
@@ -61,6 +62,9 @@ export type LayerType =
   | 'streets'
   | 'blocks'
   | 'landmarks'
+  | 'terrain'
+  | 'borders'
+  | 'roads'
   | 'custom';
 
 /** What fills a painted floor cell: a colour, or (once the asset library exists) an asset. */
@@ -157,6 +161,8 @@ export interface Layer {
   notes?: GmNote[];
   /** Settlement maps: streets, blocks, lots, walls, gates, landmarks, water and labels. */
   settlement?: SettlementContent;
+  /** Terrain layer of world maps: per-cell heights and biomes as compact arrays. */
+  terrain?: TerrainData;
 }
 
 export interface Level {
@@ -187,6 +193,10 @@ export interface Marker {
   id: string;
   /** Content still to be generated on the first click (a building interior): see lazyMarker.ts. */
   lazy?: LazySpec;
+  /** World maps: id of the generated burg this marker stands for. */
+  burg?: number;
+  /** World maps: settlement size (hamlet, village, town, city, capital) of a burg marker. */
+  size?: string;
   /** Settlement lot this marker was made for (ticket 42); kept after the building is generated. */
   lotId?: string;
   /** The child map the lazy flow itself created and linked (only that one may be reused or deleted by it). */

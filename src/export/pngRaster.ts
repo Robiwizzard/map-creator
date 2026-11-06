@@ -8,6 +8,7 @@ import {
   autoDetectRenderer,
 } from 'pixi.js';
 import { buildSettlement } from '../render/settlementGraphics';
+import { buildWorld, worldSymbolAssetIds } from '../render/worldGraphics';
 import { INK_THEME, usesInkTheme } from '../render/themes/ink';
 import { rasterizeSvg, rasterSizeFor } from '../render/crispness';
 import { isSvgFile } from '../render/svgTextures';
@@ -62,6 +63,11 @@ async function preloadTextures(
       const a = 'assetId' in cell.fill ? assets?.get(cell.fill.assetId) : undefined;
       if (a) wanted.set(`${a.id}|${a.file}`, [a, a.file]);
     }
+    if (layer.terrain)
+      for (const id of worldSymbolAssetIds()) {
+        const a = assets?.get(id);
+        if (a) wanted.set(`${a.id}|${a.file}`, [a, a.file]);
+      }
     for (const w of layer.walls ?? []) {
       const a = w.textureId ? assets?.get(w.textureId) : undefined;
       if (a) wanted.set(`${a.id}|${a.file}`, [a, a.file]);
@@ -130,7 +136,9 @@ export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, asse
   }
   world.addChild(
     ...buildFloor(scene.layers, scene.grid, assets, getTexture),
-    buildSettlement(scene.layers),
+    scene.kind === 'world'
+      ? buildWorld(scene.layers, { assets, getTexture })
+      : buildSettlement(scene.layers),
     buildObjects(scene.layers, assets, getTexture, scene.kind),
     buildLights(scene.layers),
     buildWalls(scene.layers, undefined, assets, getTexture),

@@ -12,6 +12,9 @@ export const DEFAULT_GRID: Grid = { type: 'square', size: 5, unit: 'ft' };
 /** New settlement maps: one cell is 10 m (about 6.5 battlemap cells), so lots make roomy buildings. */
 export const SETTLEMENT_DEFAULT_GRID: Grid = { type: 'square', size: 10, unit: 'm' };
 
+/** New world maps: a hex-flat overlay, one hex = 24 miles (one map cell; ticket 48). */
+export const WORLD_DEFAULT_GRID: Grid = { type: 'hex-flat', size: 24, unit: 'mi' };
+
 /** Error whose message is already a localized, user-facing string. */
 export class ProjectError extends Error {}
 
@@ -228,7 +231,7 @@ export async function createProject(store: ProjectStore, name: string): Promise<
   const session = new ProjectSession(
     store,
     project,
-    new Map([[ref.id, newMapDoc(ref, project.grid)]]),
+    new Map([[ref.id, newMapDoc(ref, WORLD_DEFAULT_GRID)]]),
   );
   session.markDirty(ref.id);
   await session.save();

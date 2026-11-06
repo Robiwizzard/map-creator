@@ -14,6 +14,9 @@ const empty = (): SettlementSet => ({
   rivers: [],
   waterBodies: [],
   labels: [],
+  coasts: [],
+  borders: [],
+  roads: [],
 });
 
 describe('settlement tool input', () => {

@@ -246,6 +246,9 @@ async function addSettlementContent(
     rivers: 'water',
     waterBodies: 'water',
     labels: 'labels',
+    coasts: 'water',
+    borders: 'borders',
+    roads: 'roads',
   };
   for (const k of SETTLEMENT_KEYS) {
     const layer = doc.levels[0].layers.find((l) => l.id === layerFor[k]);

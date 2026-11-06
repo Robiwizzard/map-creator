@@ -60,6 +60,9 @@ const PREFIX: Record<SettlementKey, string> = {
   rivers: 'river',
   waterBodies: 'water',
   labels: 'label',
+  coasts: 'coast',
+  borders: 'border',
+  roads: 'road',
 };
 
 function levelOf(doc: MapDoc, levelId?: string) {

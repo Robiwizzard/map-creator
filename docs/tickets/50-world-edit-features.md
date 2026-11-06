@@ -18,3 +18,5 @@ The user can draw and redraw rivers, edit borders and labels, and place or move 
 ## Notes
 - Spec: Phase 6 "river draw/edit, borders, labels, place/move settlements and points of interest", done-when ("redraw a river … each settlement shows a marker that can be linked to a continent or settlement map").
 - "Create continent map" here just creates an empty linked continent map. The real crop flow is ticket 51.
+
+- Carry-over from ticket 48 review: re-accepting a generated world replaces all world labels/rivers and removes burg markers, including ones the user has since edited or linked (`target`/`note` set). Now that world items become editable, keep user-edited/linked items (or warn before replacing). Also type `Marker.size` with the settlement size union instead of `string`.

@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import type { Command } from './commands';
 import { loadMap } from './mapActions';
 import { settlementItemCount } from './settlement';
+import { terrainItemCount } from './world';
 import { ProjectError, type ProjectSession } from './projectIO';
 import type { Layer, LayerType, Level, MapDoc, MapKind, Visibility } from './types';
 
@@ -20,6 +21,17 @@ const SETTLEMENT_LAYERS: LayerType[] = [
   'blocks',
   'walls',
   'landmarks',
+  'symbols',
+  'labels',
+  'markers',
+  'gm-notes',
+];
+const WORLD_LAYERS: LayerType[] = [
+  'background',
+  'terrain',
+  'water',
+  'borders',
+  'roads',
   'symbols',
   'labels',
   'markers',
@@ -45,13 +57,15 @@ export function baseLayers(kind: MapKind): Layer[] {
       ? BATTLEMAP_LAYERS
       : kind === 'settlement'
         ? SETTLEMENT_LAYERS
-        : SCALE_LAYERS;
+        : kind === 'world'
+          ? WORLD_LAYERS
+          : SCALE_LAYERS;
   return types.map(baseLayer);
 }
 
-/** Maps saved before the settlement layers existed: insert them at their place in the stack. */
-function addMissingBaseLayers(level: Level): void {
-  const order = baseLayers('settlement');
+/** Maps saved before the settlement or world layers existed: insert them at their place in the stack. */
+function addMissingBaseLayers(level: Level, kind: MapKind): void {
+  const order = baseLayers(kind);
   for (const [i, base] of order.entries()) {
     if (level.layers.some((l) => l.base && l.type === base.type)) continue;
     // Insert after the nearest preceding base layer that exists, else at the bottom.
@@ -74,7 +88,7 @@ export function ensureLayers(doc: MapDoc): MapDoc {
       level.layers = baseLayers(doc.kind);
       continue;
     }
-    if (doc.kind === 'settlement') addMissingBaseLayers(level);
+    if (doc.kind === 'settlement' || doc.kind === 'world') addMissingBaseLayers(level, doc.kind);
     for (const l of level.layers) {
       l.visible ??= true;
       l.base ??= false;
@@ -132,7 +146,8 @@ export function layerItemCount(doc: MapDoc, layerId: string, levelId?: string): 
         (layer.objects?.length ?? 0) +
         (layer.lights?.length ?? 0) +
         (layer.notes?.length ?? 0) +
-        settlementItemCount(layer);
+        settlementItemCount(layer) +
+        terrainItemCount(layer);
   }
   return count;
 }

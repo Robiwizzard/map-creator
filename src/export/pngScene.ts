@@ -94,6 +94,12 @@ export function sceneBounds(
       }
     }
   }
+  for (const layer of layers) {
+    if (layer.visible === false || !layer.terrain) continue;
+    const [x0, y0, x1, y1] = layer.terrain.bounds;
+    add(x0, y0);
+    add(x1, y1);
+  }
   const settlement = collectSettlement(layers);
   for (const k of SETTLEMENT_KEYS)
     for (const item of settlement[k] as SettlementItem[])

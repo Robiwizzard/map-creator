@@ -1,4 +1,5 @@
 import type { Layer, LayerType, Visibility } from './types';
+import type { Border, Coast, Road } from './world';
 
 /**
  * Settlement map data (ticket 37). Items live on the level's layers like walls and objects do
@@ -118,6 +119,10 @@ export interface SettlementContent {
   rivers?: River[];
   waterBodies?: WaterBody[];
   labels?: SettlementLabel[];
+  /** World maps (ticket 48): coastlines, borders and roads, on the water, borders and roads layers. */
+  coasts?: Coast[];
+  borders?: Border[];
+  roads?: Road[];
 }
 
 export type SettlementItem = {
@@ -135,6 +140,9 @@ export const SETTLEMENT_KEYS = [
   'rivers',
   'waterBodies',
   'labels',
+  'coasts',
+  'borders',
+  'roads',
 ] as const satisfies readonly (keyof SettlementContent)[];
 
 export const DEFAULT_STREET_WIDTH: Record<StreetClass, number> = {
@@ -162,6 +170,9 @@ export function collectSettlement(layers: Layer[] | undefined): Required<Settlem
     rivers: [],
     waterBodies: [],
     labels: [],
+    coasts: [],
+    borders: [],
+    roads: [],
   };
   for (const l of layers ?? []) {
     if (l.visible === false || !l.settlement) continue;
@@ -234,6 +245,9 @@ export const LAYER_FOR_KEY: Record<SettlementKey, LayerType> = {
   rivers: 'water',
   waterBodies: 'water',
   labels: 'labels',
+  coasts: 'water',
+  borders: 'borders',
+  roads: 'roads',
 };
 
 /** Find a settlement item by id on any layer (hidden ones too). */
