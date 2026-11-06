@@ -26,6 +26,7 @@ Source: D:\Projects\ai-help\map-creator-plan.md
 - Verify the license and attribution text of each CC BY gap-filler source (§4.2, §8). Ticket 24 records what is supplied.
 - Visual check of ticket 23 symbols in the running app (needs Rust/Tauri): ink tint on Kenney PNGs and Azgaar goods icons, the own-ink SVGs, and whether the `pd-map-decorations` scans (old-map raster images with parchment backgrounds) fit the ink style. Also decide whether unified stroke width is needed (deferred in docs/decisions.md).
 - Optionally re-download the Kenney Cartography pack yourself from kenney.nl: the agent only got past an HTTP 403 by sending a browser user agent.
+- Approve the ticket 45 land-fraction exception: five Azgaar heightmap templates (atoll, taklamakan, mediterranean, fractious, isthmus) get their own land ranges instead of 10–70 % (see docs/decisions.md, "Ticket 45").
 - Decide on Windows code signing (optional, §8, ticket 62).
 
 ## Ticket author decisions (veto if wrong)

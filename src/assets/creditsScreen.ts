@@ -1,3 +1,6 @@
+import azgaarLicense from '../generators/world/LICENSE-AZGAAR.txt?raw';
+import d3DelaunayLicense from '../generators/world/LICENSE-D3-DELAUNAY.txt?raw';
+import delaunatorLicense from '../generators/world/LICENSE-DELAUNATOR.txt?raw';
 import type { AssetLibrary, LibraryAsset } from './library';
 
 /** One shipped pack (manifest folder) under an author and license. */
@@ -21,15 +24,31 @@ export interface CreditsAuthorGroup {
   assetCount: number;
 }
 
-/** A third-party code notice. Filled in by later tickets (Azgaar MIT notice: ticket 45). */
+/** A third-party code notice. */
 export interface CodeNotice {
   name: string;
   license: string;
   text: string;
 }
 
-/** Third-party code notices shown on the credits screen. Placeholder until ticket 45. */
-export const CODE_NOTICES: CodeNotice[] = [];
+/** Third-party code notices shown on the credits screen. */
+export const CODE_NOTICES: CodeNotice[] = [
+  {
+    name: 'Azgaar Fantasy Map Generator',
+    license: 'MIT',
+    text: azgaarLicense,
+  },
+  {
+    name: 'd3-delaunay',
+    license: 'ISC',
+    text: d3DelaunayLicense,
+  },
+  {
+    name: 'delaunator',
+    license: 'ISC',
+    text: delaunatorLicense,
+  },
+];
 
 /** Every shipped asset, grouped by author, then license, then pack. Built from manifests at runtime. */
 export function buildCreditsScreen(library: AssetLibrary): CreditsAuthorGroup[] {
