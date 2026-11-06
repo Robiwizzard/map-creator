@@ -37,6 +37,8 @@ export interface ScatterParams {
   clearingSize: number;
   /** Keep props off cells already painted as path or road floor. */
   keepPathsClear: boolean;
+  /** Camp props (tents, campfire, bedrolls: tags tent, campfire, camp, bedroll) placed around the first clearing. 0: none. */
+  campProps?: number;
   /** Only use commercial-safe assets (the app also filters the library it passes in). */
   commercialSafeOnly: boolean;
 }
@@ -66,6 +68,7 @@ const SHARE: Record<Kind, number> = { tree: 0.5, bush: 0.3, rock: 0.2 };
 /** Fraction of the area the props cover at 100 % density. */
 const MAX_COVER = 0.35;
 const PATH_TAGS = ['path', 'road', 'street', 'cobble'];
+export const CAMP_TAGS = ['tent', 'campfire', 'camp', 'bedroll'];
 
 function kindOf(a: ScatterAsset): Kind {
   const tags = a.tags ?? [];
@@ -148,6 +151,13 @@ export const outdoorScatterGenerator: Generator<ScatterParams, ScatterOutput> = 
       max: 30,
     },
     { key: 'keepPathsClear', labelKey: 'generators.scatter.keepPathsClear', type: 'boolean' },
+    {
+      key: 'campProps',
+      labelKey: 'generators.scatter.campProps',
+      type: 'number',
+      min: 0,
+      max: 20,
+    },
   ],
   defaults: {
     biome: 'temperate-forest',
@@ -155,6 +165,7 @@ export const outdoorScatterGenerator: Generator<ScatterParams, ScatterOutput> = 
     clearingCount: 1,
     clearingSize: 4,
     keepPathsClear: true,
+    campProps: 0,
     commercialSafeOnly: false,
   },
   run(ctx) {
@@ -210,6 +221,41 @@ export const outdoorScatterGenerator: Generator<ScatterParams, ScatterOutput> = 
         t('generators.scatter.clearingsShort', { placed: clearings.length, wanted: wantClearings }),
       );
 
+    // Camp props: tents and a campfire around the first clearing (or the middle of the area).
+    const objects: PlainObject[] = [];
+    const placed: { c: Point; r: number }[] = [];
+    const wantCamp = Math.max(0, Math.floor(params.campProps ?? 0));
+    if (wantCamp > 0) {
+      const tagged = assets.filter((a) => (a.tags ?? []).some((x) => CAMP_TAGS.includes(x)));
+      const plain = tagged.filter((a) => !(a.tags ?? []).includes('marker-icon'));
+      const campPool = plain.length ? plain : tagged;
+      if (campPool.length === 0) warnings.push(t('generators.scatter.noCampProps'));
+      const mid: Point = [
+        (area.bbox.minX + area.bbox.maxX) / 2,
+        (area.bbox.minY + area.bbox.maxY) / 2,
+      ];
+      const hub = clearings[0]?.center ?? mid;
+      const reach = Math.max(1.5, clearings[0]?.radius ?? 3);
+      const fire = campPool.find((a) => (a.tags ?? []).some((x) => x === 'campfire'));
+      for (let i = 0; campPool.length > 0 && i < wantCamp; i++) {
+        const asset = i === 0 && fire ? fire : rng.pick(campPool);
+        const [fw, fh] = asset.footprint;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const ang = rng.range(0, Math.PI * 2);
+          const d = i === 0 ? 0 : rng.range(0.4, 1) * reach;
+          const c: Point = [hub[0] + Math.cos(ang) * d, hub[1] + Math.sin(ang) * d];
+          const rot = i === 0 ? 0 : rng.int(0, 359);
+          const poly = rectPoly(c[0], c[1], fw, fh, rot);
+          if (!inRegion(c, area) || !insideArea(poly, area)) continue;
+          if (ctx.occupancy.overlaps(poly)) continue;
+          ctx.occupancy.add(poly);
+          placed.push({ c, r: Math.max(fw, fh) / 2 });
+          objects.push({ assetId: asset.id, pos: c, rotation: rot });
+          break;
+        }
+      }
+    }
+
     // Props: large first (trees), then bushes and rocks. Poisson-disc spacing scaled by footprint.
     const pool = assets.filter((a) => a.category === 'nature' && inBiome(a, params.biome));
     const byKind: Record<Kind, ScatterAsset[]> = { tree: [], bush: [], rock: [] };
@@ -219,8 +265,6 @@ export const outdoorScatterGenerator: Generator<ScatterParams, ScatterOutput> = 
     const shareTotal = kinds.reduce((s, k) => s + SHARE[k], 0);
     const cover = (density / 100) * MAX_COVER * floorArea(area);
     const spacing = 1.2 - 0.5 * (density / 100);
-    const objects: PlainObject[] = [];
-    const placed: { c: Point; r: number }[] = [];
     for (const kind of kinds) {
       const list = byKind[kind];
       const meanArea = list.reduce((s, a) => s + a.footprint[0] * a.footprint[1], 0) / list.length;

@@ -48,6 +48,8 @@ export const continentRefineGenerator: Generator<ContinentRefineParams, PlainOut
   ],
   defaults: { roughness: 1 },
   run: ({ rng, params, map }) => {
+    if (map.generator?.id === 'continent-features')
+      throw new ProjectError(t('generators.continent.featuresFirst'));
     if (map.generator?.id === CONTINENT_REFINE_ID)
       throw new ProjectError(t('generators.continent.refined'));
     const src = cropSourceOf(map);

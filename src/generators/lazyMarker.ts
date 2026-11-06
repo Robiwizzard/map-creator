@@ -11,6 +11,9 @@ import {
   type BuildingParams,
   type BuildingType,
 } from './battlemap/buildingLayout';
+import { caveGenerator, type CaveParams } from './battlemap/cave';
+import { dungeonGenerator, type DungeonParams } from './battlemap/dungeon';
+import { outdoorScatterGenerator, BIOMES, type ScatterParams } from './battlemap/outdoorScatter';
 import { villageLayoutGenerator, type VillageParams } from './settlement/villageLayout';
 import {
   settlementStructureGenerator,
@@ -93,7 +96,93 @@ export function translateFootprint(fp: P[]): P[] {
   return fp.map((p): P => [p[0] + dx, p[1] + dy]);
 }
 
+/** Local feature handlers of a continent (ticket 53); marker `lazy.generator` values. */
+export const FEATURE_GENERATORS = ['cave', 'ruins', 'camp', 'clearing'] as const;
+export type FeatureGenerator = (typeof FEATURE_GENERATORS)[number];
+
+/** Battlemap sizes (cells) of the feature maps. */
+const CAMP_CELLS = 24;
+const CLEARING_CELLS = 30;
+
+/** The biome a feature was placed in, when it is one of the app's; else the handler's default. */
+const biomeOf = (spec: LazySpec, fallback: string): string =>
+  (BIOMES as readonly string[]).includes(spec.params.biome as string)
+    ? (spec.params.biome as string)
+    : fallback;
+
+function scatterPlan(grid: Grid, params: ScatterParams, cells: number): LazyPlan {
+  return {
+    generator: outdoorScatterGenerator,
+    params: params as unknown as Record<string, unknown>,
+    area: rectArea([0, 0], [cells, cells], grid),
+    kind: 'battlemap',
+  };
+}
+
 const handlers: Record<string, LazyHandler> = {
+  /** `params: { biome? }`. Cave generator; it has no biome input, so the biome is kept for reference. */
+  cave: {
+    plan(_spec, { grid, commercialSafeOnly }) {
+      const params: CaveParams = { ...caveGenerator.defaults, commercialSafeOnly };
+      return {
+        generator: caveGenerator,
+        params: params as unknown as Record<string, unknown>,
+        area: rectArea([0, 0], [params.size, params.size], grid),
+        kind: 'battlemap',
+      };
+    },
+  },
+  /** `params: { biome? }`. Dungeon generator with the `ruin` theme. */
+  ruins: {
+    plan(_spec, { grid, commercialSafeOnly }) {
+      const params: DungeonParams = {
+        ...dungeonGenerator.defaults,
+        theme: 'ruin',
+        commercialSafeOnly,
+      };
+      return {
+        generator: dungeonGenerator,
+        params: params as unknown as Record<string, unknown>,
+        area: rectArea([0, 0], [params.size, params.size], grid),
+        kind: 'battlemap',
+      };
+    },
+  },
+  /** `params: { biome? }`. Outdoor scatter on a small map: a clearing with tents and a campfire. */
+  camp: {
+    plan(spec, { grid, commercialSafeOnly }) {
+      return scatterPlan(
+        grid,
+        {
+          ...outdoorScatterGenerator.defaults,
+          biome: biomeOf(spec, 'grassland'),
+          density: 30,
+          clearingCount: 1,
+          clearingSize: 8,
+          campProps: 5,
+          commercialSafeOnly,
+        },
+        CAMP_CELLS,
+      );
+    },
+  },
+  /** `params: { biome? }`. Outdoor scatter with a larger clearing in the forest. */
+  clearing: {
+    plan(spec, { grid, commercialSafeOnly }) {
+      return scatterPlan(
+        grid,
+        {
+          ...outdoorScatterGenerator.defaults,
+          biome: biomeOf(spec, 'temperate-forest'),
+          density: 60,
+          clearingCount: 1,
+          clearingSize: 10,
+          commercialSafeOnly,
+        },
+        CLEARING_CELLS,
+      );
+    },
+  },
   building: {
     plan(spec, { grid, commercialSafeOnly }) {
       const type = (BUILDING_TYPES as readonly string[]).includes(spec.params.type as string)
@@ -125,6 +214,7 @@ const handlers: Record<string, LazyHandler> = {
         const params: VillageParams = {
           ...villageLayoutGenerator.defaults,
           size: VILLAGE_HOUSES[size] ?? villageLayoutGenerator.defaults.size,
+          biome: biomeOf(spec, villageLayoutGenerator.defaults.biome),
           commercialSafeOnly,
         };
         return {

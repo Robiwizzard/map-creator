@@ -63,6 +63,7 @@ import '../generators/settlement/villageLayout';
 import '../generators/settlement/settlementStructure';
 import '../generators/world/worldGenerator';
 import '../generators/world/continentGenerator';
+import '../generators/world/continentFeaturesGenerator';
 import type { Layer } from '../model/types';
 import { MarkerPanel, type MarkerMode } from './MarkerPanel';
 import { LicensesPanel } from './LicensesPanel';
@@ -1348,6 +1349,7 @@ export function App() {
                 onCreateChild={onCreateChildFromMarker}
                 onCreateContinentMap={isWorld ? onCreateContinentMap : undefined}
                 onCreateSettlementMap={isWorld ? onCreateSettlementMap : undefined}
+                featureGenerators={activeDoc.kind === 'continent'}
                 onNoteText={onNoteText}
               />
             )}

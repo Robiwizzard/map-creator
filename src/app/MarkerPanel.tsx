@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '../i18n';
 import { MARKER_ICONS, targetMapId, type MarkerPatch } from '../model/markers';
 import { SETTLEMENT_SIZES } from '../generators/settlement/settlementStructure';
+import { FEATURE_GENERATORS } from '../generators/lazyMarker';
 import { isSettlementSize } from '../generators/sizeRule';
 import type { GmNote, MapKind, MapRef, Marker, Visibility } from '../model/types';
 
@@ -23,6 +24,8 @@ interface Props {
   onCreateContinentMap?: () => void;
   /** World maps: "Create settlement map…" (size rule + lazy flow) for the selected settlement marker. */
   onCreateSettlementMap?: () => void;
+  /** Continent maps: markers may generate a cave, ruins, camp or forest clearing (ticket 53). */
+  featureGenerators?: boolean;
   onNoteText: (text: string) => void;
 }
 
@@ -206,6 +209,27 @@ export function MarkerPanel(p: Props) {
               {t('markers.settlement.make')}
             </button>
           )}
+          {p.featureGenerators &&
+            (p.selectedMarkers.every((m) =>
+              (FEATURE_GENERATORS as readonly string[]).includes(m.lazy?.generator ?? ''),
+            ) ? (
+              <button onClick={() => p.onPatch({ lazy: null })}>
+                {t('markers.feature.remove')}
+              </button>
+            ) : (
+              !p.selectedMarkers.some((m) => m.target || m.lazy) && (
+                <div className="floor-row">
+                  {FEATURE_GENERATORS.map((g) => (
+                    <button
+                      key={g}
+                      onClick={() => p.onPatch({ lazy: { generator: g, params: {} } })}
+                    >
+                      {t(`markers.feature.make.${g}`)}
+                    </button>
+                  ))}
+                </div>
+              )
+            ))}
           <label>
             {t('markers.props.note')}
             <input
