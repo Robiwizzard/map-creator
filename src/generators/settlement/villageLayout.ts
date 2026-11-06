@@ -169,6 +169,7 @@ const inBiome = (a: VAsset, biome: string) =>
 
 export const villageLayoutGenerator: Generator<VillageParams, VillageOutput> = {
   id: 'village-layout',
+  mapKinds: ['battlemap'],
   nameKey: 'generators.village.name',
   paramsSchema: [
     { key: 'size', labelKey: 'generators.village.size', type: 'number', min: 4, max: 20, step: 1 },

@@ -14,6 +14,7 @@ import {
 } from '../model/visibility';
 import { GridSettings } from './GridSettings';
 import { VaultSettings } from './VaultSettings';
+import { SizeRuleSettings } from './SizeRuleSettings';
 import { BackgroundSettings } from './BackgroundSettings';
 import { LayerPanel } from './LayerPanel';
 import { AssetLibraryPanel, ASSET_DRAG_TYPE } from './AssetLibraryPanel';
@@ -281,6 +282,12 @@ export function App() {
   const onSetVault = (vault: VaultConfig | undefined) => {
     void run(async (s) => {
       s.project = { ...s.project, vault };
+      s.markProjectDirty();
+    });
+  };
+  const onSetBattlemapMax = (battlemapMaxSize: string) => {
+    void run(async (s) => {
+      s.project = { ...s.project, battlemapMaxSize };
       s.markProjectDirty();
     });
   };
@@ -1077,6 +1084,12 @@ export function App() {
                 vault={opened.session.project.vault}
                 onChange={onSetVault}
                 onPick={onPickVault}
+              />
+            )}
+            {!viewMode && opened && (
+              <SizeRuleSettings
+                battlemapMaxSize={opened.session.project.battlemapMaxSize}
+                onChange={onSetBattlemapMax}
               />
             )}
             {!viewMode && activeDoc && opened && level && activeDoc.kind === 'battlemap' && (

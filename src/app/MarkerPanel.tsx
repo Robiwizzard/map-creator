@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { t } from '../i18n';
 import { MARKER_ICONS, targetMapId, type MarkerPatch } from '../model/markers';
+import { SETTLEMENT_SIZES } from '../generators/settlement/settlementStructure';
+import { isSettlementSize } from '../generators/sizeRule';
 import type { GmNote, MapKind, MapRef, Marker, Visibility } from '../model/types';
 
 export type MarkerMode = 'off' | 'marker' | 'note';
@@ -19,6 +21,9 @@ interface Props {
   onCreateChild: (name: string, kind: MapKind) => void;
   onNoteText: (text: string) => void;
 }
+
+const settlementSize = (m: Marker) =>
+  isSettlementSize(m.lazy?.params.size) ? (m.lazy!.params.size as string) : 'town';
 
 /** Marker / GM note tools plus the properties of the selected markers and notes. */
 export function MarkerPanel(p: Props) {
@@ -82,6 +87,7 @@ export function MarkerPanel(p: Props) {
           <label>
             {t('markers.props.target')}
             <select
+              disabled={p.selectedMarkers.some((m) => m.lazy)}
               value={creating ? NEW_CHILD : mixed((m) => m.target) ? '' : (first.target ?? '')}
               onChange={(e) => {
                 if (e.target.value === NEW_CHILD) setCreating(true);
@@ -106,7 +112,7 @@ export function MarkerPanel(p: Props) {
               )}
             </select>
           </label>
-          {creating && p.selectedMarkers.length === 1 && (
+          {creating && p.selectedMarkers.length === 1 && !first.lazy && (
             <div className="floor-row">
               <input
                 type="text"
@@ -137,6 +143,56 @@ export function MarkerPanel(p: Props) {
                 {t('project.create')}
               </button>
             </div>
+          )}
+          {p.selectedMarkers.every((m) => m.lazy?.generator === 'settlement') ? (
+            <>
+              <label>
+                {t('markers.settlement.size')}
+                <select
+                  value={mixed((m) => m.lazy?.params.size) ? '' : settlementSize(first)}
+                  onChange={(e) =>
+                    p.onPatch({
+                      lazy: { generator: 'settlement', params: { size: e.target.value } },
+                    })
+                  }
+                >
+                  {mixed((m) => m.lazy?.params.size) && <option value="" disabled />}
+                  {SETTLEMENT_SIZES.map((v) => (
+                    <option key={v} value={v}>
+                      {t(`generators.settlement.size.${v}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t('markers.settlement.createAs')}
+                <select
+                  value={mixed((m) => m.sizeOverride) ? '' : (first.sizeOverride ?? '')}
+                  onChange={(e) =>
+                    p.onPatch({
+                      sizeOverride: (e.target.value || null) as Marker['sizeOverride'] | null,
+                    })
+                  }
+                >
+                  {mixed((m) => m.sizeOverride) && <option value="" disabled />}
+                  <option value="">{t('markers.settlement.createAs.auto')}</option>
+                  <option value="battlemap">{t('markers.settlement.createAs.battlemap')}</option>
+                  <option value="settlement">{t('markers.settlement.createAs.settlement')}</option>
+                </select>
+              </label>
+              <button onClick={() => p.onPatch({ lazy: null, sizeOverride: null })}>
+                {t('markers.settlement.remove')}
+              </button>
+            </>
+          ) : (
+            <button
+              disabled={creating || p.selectedMarkers.some((m) => m.target || m.lazy)}
+              onClick={() =>
+                p.onPatch({ lazy: { generator: 'settlement', params: { size: 'town' } } })
+              }
+            >
+              {t('markers.settlement.make')}
+            </button>
           )}
           <label>
             {t('markers.props.note')}

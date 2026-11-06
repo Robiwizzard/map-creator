@@ -27,7 +27,11 @@ export { targetMapId };
 
 export type MarkerPatch = Partial<
   Pick<Marker, 'label' | 'icon' | 'target' | 'note' | 'visibility'>
->;
+> & {
+  /** null removes the property. */
+  lazy?: Marker['lazy'] | null;
+  sizeOverride?: Marker['sizeOverride'] | null;
+};
 
 function checkTarget(session: ProjectSession, target: string | null | undefined) {
   const id = targetMapId(target);
@@ -136,10 +140,17 @@ export function setMarkerPropsCommand(
   const patch: MarkerPatch = { ...opts.patch };
   if ('target' in patch) checkTarget(session, patch.target);
   if ('note' in patch) patch.note = normalizeNote(patch.note);
-  return editMarkers(session, doc, opts.ids, t('history.setMarkerProps'), (m) => ({
-    ...m,
-    ...patch,
-  }));
+  return editMarkers(session, doc, opts.ids, t('history.setMarkerProps'), (m) => {
+    const next = { ...m, ...patch } as Marker;
+    // A target set by hand is a plain link: the lazy flow no longer owns it.
+    if ('target' in patch && !('lazy' in patch)) {
+      if (patch.target) delete next.lazy;
+      delete next.lazyChild;
+    }
+    if (next.lazy === null || next.lazy === undefined) delete next.lazy;
+    if (next.sizeOverride === null || next.sizeOverride === undefined) delete next.sizeOverride;
+    return next;
+  });
 }
 
 export const linkMarkerCommand = (

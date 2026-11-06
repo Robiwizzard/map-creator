@@ -3,7 +3,7 @@ import { composeCommands, type Command } from '../model/commands';
 import { createMapCommand, deleteMapInSession, loadMap, targetMapId } from '../model/mapActions';
 import { ProjectError, type ProjectSession } from '../model/projectIO';
 import type { Grid, LazySpec, MapDoc, MapKind, Marker } from '../model/types';
-import { polygonAreaFrom, type Area } from './area';
+import { polygonAreaFrom, rectArea, type Area } from './area';
 import { GeneratorRun, type AnyGenerator, type AssetLookup } from './framework';
 import {
   BUILDING_TYPES,
@@ -11,6 +11,12 @@ import {
   type BuildingParams,
   type BuildingType,
 } from './battlemap/buildingLayout';
+import { villageLayoutGenerator, type VillageParams } from './settlement/villageLayout';
+import {
+  settlementStructureGenerator,
+  type SettlementStructureParams,
+} from './settlement/settlementStructure';
+import { isSettlementSize, mapKindForSettlement } from './sizeRule';
 
 type P = [number, number];
 
@@ -51,10 +57,28 @@ export interface LazyPlan {
   kind: MapKind;
 }
 
-interface LazyHandler {
-  kind: MapKind;
-  plan(spec: LazySpec, grid: Grid, commercialSafeOnly: boolean): LazyPlan;
+/** What a handler may depend on besides the spec. */
+interface PlanContext {
+  grid: Grid;
+  commercialSafeOnly: boolean;
+  /** The marker being opened (settlements read its `sizeOverride`). */
+  marker: Marker;
+  /** Project setting: the largest settlement size that becomes a battlemap. */
+  battlemapMaxSize?: string;
 }
+
+interface LazyHandler {
+  plan(spec: LazySpec, ctx: PlanContext): LazyPlan;
+}
+
+/** Hamlets get fewer houses than villages. */
+const VILLAGE_HOUSES: Record<string, number> = {
+  hamlet: 6,
+  village: 10,
+  town: 14,
+  city: 18,
+  capital: 20,
+};
 
 function footprintOf(params: Record<string, unknown>): P[] {
   const fp = params.footprint;
@@ -71,8 +95,7 @@ export function translateFootprint(fp: P[]): P[] {
 
 const handlers: Record<string, LazyHandler> = {
   building: {
-    kind: 'battlemap',
-    plan(spec, grid, commercialSafeOnly) {
+    plan(spec, { grid, commercialSafeOnly }) {
       const type = (BUILDING_TYPES as readonly string[]).includes(spec.params.type as string)
         ? (spec.params.type as BuildingType)
         : 'house';
@@ -90,6 +113,37 @@ const handlers: Record<string, LazyHandler> = {
         params: params as unknown as Record<string, unknown>,
         area,
         kind: 'battlemap',
+      };
+    },
+  },
+  /** `params: { size }`. The size rule (and the marker's override) picks the map kind. */
+  settlement: {
+    plan(spec, { grid, commercialSafeOnly, marker, battlemapMaxSize }) {
+      const size = isSettlementSize(spec.params.size) ? spec.params.size : 'town';
+      const kind = mapKindForSettlement(size, marker.sizeOverride, battlemapMaxSize);
+      if (kind === 'battlemap') {
+        const params: VillageParams = {
+          ...villageLayoutGenerator.defaults,
+          size: VILLAGE_HOUSES[size] ?? villageLayoutGenerator.defaults.size,
+          commercialSafeOnly,
+        };
+        return {
+          generator: villageLayoutGenerator,
+          params: params as unknown as Record<string, unknown>,
+          area: rectArea([0, 0], [params.widthCells, params.heightCells], grid),
+          kind,
+        };
+      }
+      const params: SettlementStructureParams = {
+        ...settlementStructureGenerator.defaults,
+        size,
+        streets: true,
+      };
+      return {
+        generator: settlementStructureGenerator,
+        params: params as unknown as Record<string, unknown>,
+        area: rectArea([0, 0], [80, 80], grid),
+        kind,
       };
     },
   },
@@ -146,7 +200,7 @@ function linkLazyCommand(
       doc.markers = doc.markers.map((m) => {
         if (m.id !== markerId) return m;
         before = m;
-        return { ...m, target: childId };
+        return { ...m, target: childId, lazyChild: childId };
       });
       session.markDirty(doc.id);
     },
@@ -179,14 +233,31 @@ export async function openLazyMarker(
   const linked = !!existing && session.project.maps.some((m) => m.id === existing);
   const spec = normalizeLazy(marker.lazy);
   if (linked && !spec) return { mapId: existing!, created: false };
+  // Linked by hand (not created by this lazy flow): a plain link, never previewed into or deleted.
+  if (linked && marker.lazyChild !== existing) return { mapId: existing!, created: false };
   if (!spec) return null;
   const handler = handlers[spec.generator];
   if (!handler) throw new ProjectError(t('lazy.error.unknown'));
 
-  const plan = handler.plan(spec, session.project.grid, opts.commercialSafeOnly ?? false);
+  const plan = handler.plan(spec, {
+    grid: session.project.grid,
+    commercialSafeOnly: opts.commercialSafeOnly ?? false,
+    marker,
+    battlemapMaxSize: session.project.battlemapMaxSize,
+  });
   const parentTop = session.historyFor(parentId).last;
+  let reuse = linked;
   if (linked) {
-    // An earlier preview was never accepted or cancelled: pick it up again.
+    // An earlier preview was never accepted or cancelled: pick it up again, unless its map kind
+    // no longer matches what the marker now asks for (size or override changed).
+    const prev = await loadMap(session, existing!);
+    const generated = !!prev.areaRuns?.length || !!prev.generator?.accepted;
+    if (!generated && prev.kind !== plan.kind) {
+      await deleteMapInSession(session, existing!);
+      reuse = false;
+    }
+  }
+  if (reuse) {
     const child = await loadMap(session, existing!);
     const pending: PendingLazy = {
       mapId: child.id,
@@ -197,7 +268,7 @@ export async function openLazyMarker(
       plan,
     };
     // Already generated (an accepted create was undone and redone): just finish it, no new preview.
-    if (child.areaRuns?.length) {
+    if (child.areaRuns?.length || child.generator?.accepted) {
       await finalizeLazy(session, parentId, markerId);
       return { mapId: child.id, created: false };
     }
@@ -209,7 +280,7 @@ export async function openLazyMarker(
   const label = marker.label?.trim() || String(spec.params.type ?? spec.generator);
   const create = createMapCommand(session, {
     name: `${parent.name} – ${capitalise(label)}`,
-    kind: handler.kind,
+    kind: plan.kind,
     parent: parentId,
   });
   const command = composeCommands(t('history.createChildMap'), [
@@ -265,6 +336,7 @@ export async function finalizeLazy(
     if (!next.linkArea && Array.isArray(fp) && fp.length >= 3)
       next.linkArea = fp.map((p): P => [Number(p[0]), Number(p[1])]);
     delete next.lazy;
+    delete next.lazyChild;
     return next;
   });
   session.markDirty(parentId);

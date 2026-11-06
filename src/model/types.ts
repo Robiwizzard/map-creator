@@ -40,6 +40,11 @@ export interface Project {
   vault?: VaultConfig;
   /** Asset browser: hide assets that are not commercial-safe. */
   commercialSafeOnly?: boolean;
+  /**
+   * Size rule: settlements up to this size (hamlet, village, town, city, capital) are created
+   * as village battlemaps, larger ones as settlement maps. Missing: "village".
+   */
+  battlemapMaxSize?: string;
 }
 
 export type LayerType =
@@ -182,6 +187,10 @@ export interface Marker {
   id: string;
   /** Content still to be generated on the first click (a building interior): see lazyMarker.ts. */
   lazy?: LazySpec;
+  /** The child map the lazy flow itself created and linked (only that one may be reused or deleted by it). */
+  lazyChild?: string;
+  /** Settlement markers: forces the kind of map created, overriding the project's size rule. */
+  sizeOverride?: 'settlement' | 'battlemap';
   pos: [number, number];
   /**
    * The part of this (parent) map a linked child map depends on, as a polygon in this map's
