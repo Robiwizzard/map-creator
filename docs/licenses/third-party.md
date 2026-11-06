@@ -8,6 +8,7 @@ The same notices appear on the credits screen (`CODE_NOTICES` in `src/assets/cre
 - Source: https://github.com/Azgaar/Fantasy-Map-Generator, commit `83838f14f1fb0523aed0b5fbb252f4595443c7f9`.
 - License: MIT, Copyright 2017-2024 Max Haniyeu (Azgaar). Full text: `src/generators/world/LICENSE-AZGAAR.txt`.
 - Ported to TypeScript in `src/generators/world/` (ticket 45): grid placement (`src/model/graph/lattice.ts`, `grid-generator.ts`), Voronoi (`voronoi.ts`), heightmap templates (`src/data/heightmap-templates.ts`) and heightmap steps (`src/model/physical/heightmap-generator.ts`, `getNumberInRange` from `src/utils/probability-utils.ts`). Each ported file names its source in its header.
+- Ticket 46 ports, same commit, in `src/generators/world/`: `features.ts` (`src/model/physical/features-generator.ts`, shoreline and lake height from `lakes.ts`), `temperature.ts` (`temperature-generator.ts`), `precipitation.ts` (`precipitation-generator.ts`), `rivers.ts` (`river-generator.ts`, plus `lakes.ts` climate data, closed-lake detection and cleanup), `biomes.ts` (`biomes-generator.ts`), `options.ts` (default values from `src/model/options/options-model.ts`). No name lists were copied.
 
 ## d3-delaunay 6.0.6 (ISC)
 
