@@ -4,9 +4,9 @@ import { BRUSH_OPS, type BrushOp } from '../generators/world/worldEdit';
 export type TerrainToolMode = BrushOp | 'coast';
 export const TERRAIN_TOOL_MODES: readonly TerrainToolMode[] = [...BRUSH_OPS, 'coast'];
 
-/** World feature tools (ticket 50): the state / province brush, and placing settlements and points of interest. Rivers and labels use the settlement tools. */
-export type FeatureToolMode = 'border' | 'burg' | 'poi';
-export const FEATURE_TOOL_MODES: readonly FeatureToolMode[] = ['border', 'burg', 'poi'];
+/** World feature tools (ticket 50): the state / province brush, and placing settlements and points of interest; `region` (ticket 51) drags a rectangle to crop into a continent map. Rivers and labels use the settlement tools. */
+export type FeatureToolMode = 'border' | 'burg' | 'poi' | 'region';
+export const FEATURE_TOOL_MODES: readonly FeatureToolMode[] = ['border', 'burg', 'poi', 'region'];
 
 export type WorldToolMode = TerrainToolMode | FeatureToolMode;
 export const WORLD_TOOL_MODES: readonly WorldToolMode[] = [

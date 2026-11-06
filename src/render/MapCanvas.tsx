@@ -50,6 +50,7 @@ import {
   wallSpans,
 } from '../model/walls';
 import { DEFAULT_VIEWPORT, panBy, screenToCell, zoomAt, type Viewport } from '../editor/viewport';
+import { isWorldKind } from '../model/world';
 import type { Background, Grid, Layer, MapKind, Marker, Opening, Wall } from '../model/types';
 import type { ProjectStore } from '../model/projectStore';
 
@@ -154,6 +155,8 @@ interface Props {
   onWorldRegion?: (dabs: Point[]) => void;
   /** Click with the settlement or point-of-interest tool. */
   onWorldPlace?: (point: Point) => void;
+  /** Region tool (ticket 51): the rectangle dragged on the world, or null when cleared. */
+  onWorldRegionSelect?: (polygon: Point[] | null) => void;
   onPlaceMarker?: (point: Point, mode: 'marker' | 'note') => void;
   /** Double-click on a marker that has a target (single click in View mode). */
   onOpenMarker?: (markerId: string) => void;
@@ -577,6 +580,7 @@ export function MapCanvas({
   onWorldEdit,
   onWorldRegion,
   onWorldPlace,
+  onWorldRegionSelect,
   onPlaceMarker,
   onOpenMarker,
   viewMode,
@@ -623,6 +627,7 @@ export function MapCanvas({
     onWorldEdit,
     onWorldRegion,
     onWorldPlace,
+    onWorldRegionSelect,
     onPlaceMarker,
     onOpenMarker,
     viewMode,
@@ -734,6 +739,7 @@ export function MapCanvas({
       onWorldEdit,
       onWorldRegion,
       onWorldPlace,
+      onWorldRegionSelect,
       onPlaceMarker,
       onOpenMarker,
       viewMode,
@@ -781,6 +787,7 @@ export function MapCanvas({
     onWorldEdit,
     onWorldRegion,
     onWorldPlace,
+    onWorldRegionSelect,
     onPlaceMarker,
     onOpenMarker,
     onPlace,
@@ -904,7 +911,7 @@ export function MapCanvas({
         settlementLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
         worldLayer.removeChildren().forEach((c) => disposeWorld(c as Container));
         // World maps draw their own terrain, water, borders, roads and labels (ticket 48).
-        if (latest.current.kind === 'world')
+        if (isWorldKind(latest.current.kind))
           worldLayer.addChild(
             buildWorld(latest.current.layers, { assets: as, getTexture: tex, cache: true }),
           );
@@ -931,14 +938,18 @@ export function MapCanvas({
       const unfitted = new Set<string>();
       const hasTerrain = () => !!latest.current.layers?.some((l) => l.terrain);
       const fitWorld = (vp: Viewport) => {
-        vp.scale = Math.max(1, Math.min(app.screen.width / 84, app.screen.height / 48));
+        // A world is about 80 x 45 cells; a continent crop is bigger: fit its own terrain.
+        const b = latest.current.layers?.find((l) => l.terrain)?.terrain?.bounds;
+        const w = b && latest.current.kind === 'continent' ? b[2] - b[0] + 4 : 84;
+        const h = b && latest.current.kind === 'continent' ? b[3] - b[1] + 3 : 48;
+        vp.scale = Math.max(1, Math.min(app.screen.width / w, app.screen.height / h));
       };
       const getVp = () => {
         const id = latest.current.mapId;
         let vp = viewports.current.get(id);
         if (!vp) {
           vp = { ...DEFAULT_VIEWPORT, x: app.screen.width / 2, y: app.screen.height / 2 };
-          if (latest.current.kind === 'world') {
+          if (isWorldKind(latest.current.kind)) {
             if (hasTerrain()) fitWorld(vp);
             else unfitted.add(id);
           }
@@ -1159,6 +1170,7 @@ export function MapCanvas({
         onEdit: (edit) => latest.current.onWorldEdit?.(edit),
         onRegion: (dabs) => latest.current.onWorldRegion?.(dabs),
         onPlace: (p) => latest.current.onWorldPlace?.(p),
+        onRegionSelect: (poly) => latest.current.onWorldRegionSelect?.(poly),
         capture: (id) => canvas.setPointerCapture(id),
         release: (id) => canvas.releasePointerCapture(id),
       });

@@ -8,6 +8,14 @@ import { cellColor } from './worldGraphics';
 const RING_COLOR = 0x2b2620;
 const HANDLE_COLOR = 0xe0a030;
 
+/** The rectangle spanned by two corners, as a polygon. */
+const rectOf = (a: Point, b: Point): Point[] => [
+  [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+  [Math.max(a[0], b[0]), Math.min(a[1], b[1])],
+  [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+  [Math.min(a[0], b[0]), Math.max(a[1], b[1])],
+];
+
 export interface WorldPointerEnv {
   preview: Graphics;
   /** Screen pixels per cell. */
@@ -23,6 +31,8 @@ export interface WorldPointerEnv {
   onRegion: (dabs: Point[]) => void;
   /** Settlement or point-of-interest tool: a click. */
   onPlace: (p: Point) => void;
+  /** Region tool: a rectangle was dragged; the polygon in cell coordinates (null when cleared). */
+  onRegionSelect: (polygon: Point[] | null) => void;
   capture: (pointerId: number) => void;
   release: (pointerId: number) => void;
 }
@@ -36,6 +46,8 @@ export function createWorldPointer(env: WorldPointerEnv) {
   let stroke: { editor: TerrainEditor | null; brush: Brush; dabs: Point[] } | null = null;
   let drag: { from: Point; to: Point } | null = null;
   let hover: Point | null = null;
+  let regionDrag: { from: Point; to: Point } | null = null;
+  let region: Point[] | null = null;
 
   const draw = () => {
     const g = env.preview;
@@ -43,6 +55,14 @@ export function createWorldPointer(env: WorldPointerEnv) {
     const tool = env.tool();
     const px = 1 / env.scale();
     if (!tool) return;
+    if (tool.mode === 'region') {
+      const poly = regionDrag ? rectOf(regionDrag.from, regionDrag.to) : region;
+      if (poly) {
+        g.poly(poly.flat()).fill({ color: HANDLE_COLOR, alpha: 0.15 });
+        g.poly(poly.flat()).stroke({ width: 2 * px, color: HANDLE_COLOR });
+      }
+      return;
+    }
     if (stroke?.editor) {
       const { editor } = stroke;
       const t = editor.terrain;
@@ -86,6 +106,8 @@ export function createWorldPointer(env: WorldPointerEnv) {
   const reset = () => {
     stroke = null;
     drag = null;
+    regionDrag = null;
+    region = null;
     hover = null;
     draw();
   };
@@ -107,6 +129,13 @@ export function createWorldPointer(env: WorldPointerEnv) {
       const terrain = env.terrain();
       if (!tool || !terrain || e.button !== 0) return false;
       const p = env.cell(e);
+      if (tool.mode === 'region') {
+        regionDrag = { from: p, to: p };
+        hover = p;
+        env.capture(e.pointerId);
+        draw();
+        return true;
+      }
       if (tool.mode === 'coast') {
         const v = env.coastVertexAt(p, 10 / env.scale());
         if (!v) return true;
@@ -135,12 +164,24 @@ export function createWorldPointer(env: WorldPointerEnv) {
       if (!env.tool()) return false;
       const p = env.cell(e);
       hover = p;
-      if (drag) drag.to = p;
+      if (regionDrag) regionDrag.to = p;
+      else if (drag) drag.to = p;
       else dabTo(p);
       draw();
       return true;
     },
     up(e: PointerEvent): boolean {
+      if (regionDrag) {
+        env.release(e.pointerId);
+        const { from, to } = regionDrag;
+        regionDrag = null;
+        // A click without a drag clears the selection; a real drag selects.
+        const big = Math.abs(to[0] - from[0]) > 0.5 && Math.abs(to[1] - from[1]) > 0.5;
+        region = big ? rectOf(from, to) : null;
+        draw();
+        env.onRegionSelect(region);
+        return true;
+      }
       if (!stroke && !drag) return false;
       env.release(e.pointerId);
       const done = { stroke, drag };
@@ -154,7 +195,7 @@ export function createWorldPointer(env: WorldPointerEnv) {
       return true;
     },
     key(e: KeyboardEvent): boolean {
-      if ((!stroke && !drag) || e.key !== 'Escape') return false;
+      if ((!stroke && !drag && !regionDrag) || e.key !== 'Escape') return false;
       reset();
       return true;
     },

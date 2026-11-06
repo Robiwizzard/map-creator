@@ -28,6 +28,7 @@ Source: D:\Projects\ai-help\map-creator-plan.md
 - Optionally re-download the Kenney Cartography pack yourself from kenney.nl: the agent only got past an HTTP 403 by sending a browser user agent.
 - Approve the ticket 45 land-fraction exception: five Azgaar heightmap templates (atoll, taklamakan, mediterranean, fractious, isthmus) get their own land ranges instead of 10–70 % (see docs/decisions.md, "Ticket 45").
 - Approve the ticket 46 AC3 exception: rivers may end at the map edge, as in Azgaar's generator (up to ~17 % of rivers on taklamakan/mediterranean; see docs/decisions.md, "Map-edge river endings").
+- Approve the ticket 51 AC3 exception: "major rivers" copied to a continent are chosen by stored river width (>= 0.08 cells), not by flux, because flux is not stored on world maps (see docs/decisions.md, ticket 51). The alternative is to store flux on generated rivers.
 - Decide on Windows code signing (optional, §8, ticket 62).
 
 ## Ticket author decisions (veto if wrong)

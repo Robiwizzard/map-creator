@@ -7,6 +7,7 @@ import {
   WORLD_STRENGTH_RANGE,
 } from '../editor/worldTools';
 import { SETTLEMENT_SIZES } from '../generators/settlement/settlementStructure';
+import { CONTINENT_DENSITY_RANGE } from '../generators/world/continent';
 import { POI_TYPES } from '../generators/world/worldMarkerEdit';
 import type { WorldRegion } from '../model/world';
 import type { PoiType } from '../model/types';
@@ -25,7 +26,8 @@ interface Props {
  */
 export function WorldPanel({ editor: w, states, provinces }: Props) {
   const mode = w.mode;
-  const brush = mode !== 'off' && mode !== 'coast' && mode !== 'burg' && mode !== 'poi';
+  const brush =
+    mode !== 'off' && mode !== 'coast' && mode !== 'burg' && mode !== 'poi' && mode !== 'region';
   const terrainBrush = brush && mode !== 'border';
   const regions = (w.regionKind === 'state' ? states : provinces).filter((r) => r.id > 0);
   const [renameText, setRenameText] = useState('');
@@ -162,6 +164,33 @@ export function WorldPanel({ editor: w, states, provinces }: Props) {
             <input type="text" value={w.poiName} onChange={(e) => w.onPoiName(e.target.value)} />
           </label>
           <small>{t('world.edit.poiHint')}</small>
+        </>
+      )}
+      {mode === 'region' && (
+        <>
+          <label className="floor-row">
+            {t('world.edit.continentName')}
+            <input
+              type="text"
+              value={w.continentName}
+              onChange={(e) => w.onContinentName(e.target.value)}
+            />
+          </label>
+          <label className="floor-row">
+            {t('world.edit.continentDensity')}
+            <input
+              type="number"
+              {...CONTINENT_DENSITY_RANGE}
+              value={w.density}
+              onChange={(e) => w.onDensity(Number(e.target.value))}
+            />
+          </label>
+          <div className="floor-row">
+            <button disabled={!w.region} onClick={w.onCreateContinent}>
+              {t('world.edit.createContinent')}
+            </button>
+          </div>
+          <small>{t('world.edit.selectHint')}</small>
         </>
       )}
     </fieldset>

@@ -14,6 +14,7 @@ import { rasterizeSvg, rasterSizeFor } from '../render/crispness';
 import { isSvgFile } from '../render/svgTextures';
 import { gridSegments } from '../editor/grid';
 import { variantFile } from '../model/objects';
+import { isWorldKind } from '../model/world';
 import {
   buildFloor,
   buildLights,
@@ -136,7 +137,7 @@ export const rasterizeScene: Rasterizer = async (scene, pxPerCell, { store, asse
   }
   world.addChild(
     ...buildFloor(scene.layers, scene.grid, assets, getTexture),
-    scene.kind === 'world'
+    isWorldKind(scene.kind)
       ? buildWorld(scene.layers, { assets, getTexture })
       : buildSettlement(scene.layers),
     buildObjects(scene.layers, assets, getTexture, scene.kind),

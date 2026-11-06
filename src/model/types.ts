@@ -260,4 +260,6 @@ export interface MapDoc {
   levels: Level[];
   markers: Marker[];
   background?: Background;
+  /** Continent maps cropped from a world (ticket 51): the world map and the region (world cell coordinates) they came from. */
+  source?: { worldMapId: string; region: [number, number][] };
 }

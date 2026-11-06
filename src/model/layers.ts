@@ -57,7 +57,7 @@ export function baseLayers(kind: MapKind): Layer[] {
       ? BATTLEMAP_LAYERS
       : kind === 'settlement'
         ? SETTLEMENT_LAYERS
-        : kind === 'world'
+        : kind === 'world' || kind === 'continent'
           ? WORLD_LAYERS
           : SCALE_LAYERS;
   return types.map(baseLayer);
@@ -88,7 +88,8 @@ export function ensureLayers(doc: MapDoc): MapDoc {
       level.layers = baseLayers(doc.kind);
       continue;
     }
-    if (doc.kind === 'settlement' || doc.kind === 'world') addMissingBaseLayers(level, doc.kind);
+    if (doc.kind === 'settlement' || doc.kind === 'world' || doc.kind === 'continent')
+      addMissingBaseLayers(level, doc.kind);
     for (const l of level.layers) {
       l.visible ??= true;
       l.base ??= false;

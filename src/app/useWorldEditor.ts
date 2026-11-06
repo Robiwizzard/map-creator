@@ -15,6 +15,8 @@ import {
   type RegionKind,
 } from '../generators/world/worldFeatureEdit';
 import { placeBurgCommand, placePoiCommand } from '../generators/world/worldMarkerEdit';
+import { CONTINENT_DENSITY_RANGE, DEFAULT_CONTINENT_DENSITY } from '../generators/world/continent';
+import { createContinentFromRegion } from '../generators/world/continentCommand';
 import type { SettlementSize } from '../generators/settlement/settlementStructure';
 import type { ProjectSession } from '../model/projectIO';
 import { runSettlementInSession } from '../model/settlementEdit';
@@ -48,6 +50,9 @@ export function useWorldEditor(ctx: Ctx) {
   const [burgSize, setBurgSize] = useState<SettlementSize>('town');
   const [poiType, setPoiType] = useState<PoiType>('ruins');
   const [poiName, setPoiName] = useState('');
+  const [region, setRegion] = useState<[number, number][] | null>(null);
+  const [continentName, setContinentName] = useState('');
+  const [density, setDensity] = useState<number>(DEFAULT_CONTINENT_DENSITY);
   const active = ctx.doc?.kind === 'world' && ctx.hasTerrain && mode !== 'off';
   const tool: WorldTool | null = active ? { mode: mode as WorldToolMode, radius, strength } : null;
 
@@ -105,8 +110,32 @@ export function useWorldEditor(ctx: Ctx) {
     });
   };
 
+  const onCreateContinent = () => {
+    const { activeId } = ctx;
+    if (!activeId || !region) return;
+    const d = Math.min(
+      CONTINENT_DENSITY_RANGE.max,
+      Math.max(CONTINENT_DENSITY_RANGE.min, Math.round(density) || DEFAULT_CONTINENT_DENSITY),
+    );
+    void ctx.run(async (s) => {
+      await createContinentFromRegion(s, activeId, {
+        region,
+        density: d,
+        name: continentName,
+      });
+      setRegion(null);
+    });
+  };
+
   return {
     tool,
+    region,
+    continentName,
+    density,
+    onRegionSelect: setRegion,
+    onContinentName: setContinentName,
+    onDensity: setDensity,
+    onCreateContinent,
     mode,
     radius,
     strength,
@@ -118,6 +147,7 @@ export function useWorldEditor(ctx: Ctx) {
     poiName,
     onMode: (m: WorldPanelMode) => {
       if (m !== 'off') ctx.deactivateOthers();
+      setRegion(null);
       setMode(m);
     },
     onRadius: setRadius,
@@ -132,7 +162,10 @@ export function useWorldEditor(ctx: Ctx) {
     onPoiType: setPoiType,
     onPoiName: setPoiName,
     /** Leave the tool (another tool or View mode took over). */
-    reset: () => setMode('off'),
+    reset: () => {
+      setRegion(null);
+      setMode('off');
+    },
     onEdit,
     onRegion,
     onRename,

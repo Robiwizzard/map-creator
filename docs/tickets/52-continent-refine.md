@@ -16,3 +16,5 @@ The continent map shows visibly more detail than the world: coastlines, minor ri
 ## Notes
 - Spec: Phase 7 "refine coastlines, rivers and biome borders with noise; keep world-level facts … fixed", done-when ("visibly more detail").
 - Runs as part of the continent generator preview/accept (framework, ticket 28).
+
+- Carry-over from ticket 51 review: (1) in src/app/useWorldEditor.ts clear the selected `region` (and the pointer's region preview in src/render/worldTool.ts) when the active map changes and after a create, so a stale region can't crop the wrong world. (2) In src/generators/world/continentCommand.ts the populate undo empties the continent and its redo loses later continent edits; prefer filling once and keeping the doc on undo (as createMapCommand does) or dropping the child history.

@@ -1494,6 +1494,7 @@ export function App() {
               onWorldEdit={worldEdit.onEdit}
               onWorldRegion={worldEdit.onRegion}
               onWorldPlace={worldEdit.onPlace}
+              onWorldRegionSelect={worldEdit.onRegionSelect}
               onPlaceMarker={onPlaceMarker}
               onOpenMarker={onOpenMarker}
               onPlace={onPlace}

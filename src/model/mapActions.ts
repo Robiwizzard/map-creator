@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import type { Command } from './commands';
 import {
   ProjectError,
+  CONTINENT_DEFAULT_GRID,
   SETTLEMENT_DEFAULT_GRID,
   WORLD_DEFAULT_GRID,
   newMapDoc,
@@ -55,7 +56,9 @@ export function createMapCommand(
       ? SETTLEMENT_DEFAULT_GRID
       : input.kind === 'world'
         ? WORLD_DEFAULT_GRID
-        : next.grid,
+        : input.kind === 'continent'
+          ? CONTINENT_DEFAULT_GRID
+          : next.grid,
   );
   return {
     ref,

@@ -1,5 +1,5 @@
 import type { SettlementSize } from '../generators/settlement/settlementStructure';
-import type { Layer, Visibility } from './types';
+import type { Layer, MapKind, Visibility } from './types';
 
 /**
  * World map data (ticket 48). The bulky per-cell terrain lives on the `terrain` base layer as
@@ -10,6 +10,10 @@ import type { Layer, Visibility } from './types';
  */
 
 type Pt = [number, number];
+
+/** Maps drawn with the world renderer: terrain cells, coasts, rivers, borders, roads (continents reuse it, ticket 51). */
+export const isWorldKind = (kind: MapKind | undefined): boolean =>
+  kind === 'world' || kind === 'continent';
 
 /** One world map cell is this many world-generator units wide (1 unit = 1 mile on a hex-flat 24 mi grid). */
 export const WORLD_UNITS_PER_CELL = 24;
