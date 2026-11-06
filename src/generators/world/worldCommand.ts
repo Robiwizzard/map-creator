@@ -113,12 +113,20 @@ function build(doc: MapDoc, w: PlainWorld): Built {
   return { content, terrain: w.terrain, markers };
 }
 
+const isUserKey = (k: WorldKey): k is 'rivers' | 'labels' => k === 'rivers' || k === 'labels';
+
+/** A generated burg marker the user edited or linked: re-accepting a world keeps it. */
+const userTouched = (m: Marker): boolean =>
+  !!(m.target || m.note || m.lazy || m.lazyChild || m.labelId || m.edited || m.sizeOverride);
+
 type Saved = { terrain: Layer['terrain']; settlement: Layer['settlement'] };
 
 /**
  * Writes a generated world into a level and the map's markers as one undoable step. Item ids are
  * made on the first run and reused on redo. A world replaces the previous generated world: the
- * terrain, the world vectors and labels, and the markers of generated burgs. Each touched layer
+ * terrain, the world vectors and labels, and the markers of generated burgs. What the user made
+ * or changed stays: rivers and labels marked `user`, burgs and points of interest they placed,
+ * and generated burgs they moved, renamed, linked, or gave a note or settlement. Each touched layer
  * is rewritten once from the layer found at run time; undo puts back exactly what was there.
  */
 export function worldDataCommand(
@@ -155,7 +163,12 @@ export function worldDataCommand(
           const merged: SettlementContent = { ...(l.settlement ?? {}) };
           for (const k of keys) {
             const items = (b.content.get(l.id) as Record<string, unknown[]> | undefined)?.[k];
-            if (items) (merged as Record<string, unknown[]>)[k] = items;
+            // Rivers and labels the user drew or changed stay (ticket 50 carry-over).
+            const mine = isUserKey(k)
+              ? ((l.settlement?.[k] ?? []) as { user?: boolean }[]).filter((i) => i.user)
+              : [];
+            const all = [...mine, ...(items ?? [])];
+            if (all.length) (merged as Record<string, unknown[]>)[k] = all;
             else delete merged[k];
           }
           next.settlement = merged;
@@ -166,10 +179,17 @@ export function worldDataCommand(
       removed = [];
       const kept: Marker[] = [];
       doc.markers.forEach((m, index) => {
-        if (m.burg !== undefined) removed.push({ m, index });
+        if (m.burg !== undefined && !userTouched(m)) removed.push({ m, index });
         else kept.push(m);
       });
-      doc.markers = [...kept, ...b.markers.map((m) => ({ ...m }))];
+      // A kept generated burg stands for its burg id: the new world does not add it again.
+      const keptBurgs = new Set(kept.flatMap((m) => (m.burg !== undefined ? [m.burg] : [])));
+      doc.markers = [
+        ...kept,
+        ...b.markers
+          .filter((m) => m.burg === undefined || !keptBurgs.has(m.burg))
+          .map((m) => ({ ...m })),
+      ];
       session.markDirty(doc.id);
     },
     undo: () => {

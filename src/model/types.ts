@@ -2,6 +2,7 @@
 
 import type { SettlementContent } from './settlement';
 import type { TerrainData } from './world';
+import type { SettlementSize } from '../generators/settlement/settlementStructure';
 
 export const PROJECT_VERSION = 1;
 
@@ -189,6 +190,8 @@ export interface LazySpec {
  * A map marker. `target` is a map id, "mapId#levelId", or null; `note` is "[[Title]]".
  * Without `levelId` it shows on every level; with it, only on that level.
  */
+export type PoiType = 'ruins' | 'cave' | 'camp' | 'dungeon' | 'landmark';
+
 export interface Marker {
   id: string;
   /** Content still to be generated on the first click (a building interior): see lazyMarker.ts. */
@@ -196,7 +199,13 @@ export interface Marker {
   /** World maps: id of the generated burg this marker stands for. */
   burg?: number;
   /** World maps: settlement size (hamlet, village, town, city, capital) of a burg marker. */
-  size?: string;
+  size?: SettlementSize;
+  /** World maps: type of a point of interest marker (ruins, cave, camp, dungeon, landmark). */
+  poi?: PoiType;
+  /** World maps: the label item (on the labels layer) that carries this burg's name; it moves and goes with the marker. */
+  labelId?: string;
+  /** World maps: a generated burg the user changed (moved, renamed); re-accepting a world keeps it. */
+  edited?: boolean;
   /** Settlement lot this marker was made for (ticket 42); kept after the building is generated. */
   lotId?: string;
   /** The child map the lazy flow itself created and linked (only that one may be reused or deleted by it). */

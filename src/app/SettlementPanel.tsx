@@ -53,6 +53,10 @@ interface Props {
   onMode: (mode: SettlementPanelMode) => void;
   onSettings: (patch: Partial<SettlementSettings>) => void;
   onPatch: (patch: SettlementPatch) => void;
+  /** The drawing tools to offer (default: all); world maps offer rivers and labels. */
+  modes?: SettlementMode[];
+  /** Panel title (default: the settlement title). */
+  title?: string;
 }
 
 const WARD_TYPES: WardType[] = [
@@ -291,9 +295,9 @@ export function SettlementPanel(p: Props) {
   const set = p.onSettings;
   return (
     <fieldset className="grid-settings floor-panel settlement-panel">
-      <legend>{t('settlement.title')}</legend>
+      <legend>{p.title ?? t('settlement.title')}</legend>
       <div className="floor-row">
-        {(['off', 'select', ...SETTLEMENT_MODES] as SettlementPanelMode[]).map((m) => (
+        {(['off', 'select', ...(p.modes ?? SETTLEMENT_MODES)] as SettlementPanelMode[]).map((m) => (
           <button key={m} aria-pressed={p.mode === m} onClick={() => p.onMode(m)}>
             {t(`settlement.tool.${m}`)}
           </button>

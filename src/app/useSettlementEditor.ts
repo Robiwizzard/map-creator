@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
+import { settlementModeAllowed } from './worldComposite';
 import { idsOfKind, type Selection } from '../editor/selection';
 import type { SettlementPick, SettlementTool } from '../editor/settlementTools';
 import type { Command } from '../model/commands';
+import {
+  autoRiverWidth,
+  redrawRiverCommand,
+  userEditCommand,
+} from '../generators/world/worldFeatureEdit';
 import {
   SETTLEMENT_KEYS,
   collectSettlement,
@@ -45,15 +51,21 @@ interface Ctx {
   deactivateSelect: () => void;
 }
 
+function riverOf(doc: MapDoc, levelId: string, id: string) {
+  const level = doc.levels.find((l) => l.id === levelId);
+  return level?.layers.flatMap((l) => l.settlement?.rivers ?? []).find((r) => r.id === id);
+}
+
 /** Settlement editor state and handlers: tool picks, vertex edits, properties. */
 export function useSettlementEditor(ctx: Ctx) {
   const { activeId, doc, levelId, activeLayerId, layers, selection } = ctx;
   const [mode, setModeState] = useState<Exclude<SettlementPanelMode, 'select'>>('off');
   const [settings, setSettings] = useState<SettlementSettings>(DEFAULT_SETTLEMENT_SETTINGS);
-  const isSettlement = doc?.kind === 'settlement';
+  const isWorld = doc?.kind === 'world';
+  const isSettlement = doc?.kind === 'settlement' || isWorld;
 
   const tool: SettlementTool | null =
-    isSettlement && mode !== 'off'
+    isSettlement && mode !== 'off' && settlementModeAllowed(isWorld, mode)
       ? { mode, closed: settings.closed, landmarkType: settings.landmarkType }
       : null;
   const panelMode: SettlementPanelMode = tool ? tool.mode : ctx.selectActive ? 'select' : 'off';
@@ -96,7 +108,15 @@ export function useSettlementEditor(ctx: Ctx) {
 
   const addItem = (spec: NewSettlementItem) =>
     exec(
-      (s, d) => addSettlementItemCommand(s, d, { levelId, activeLayerId, spec }),
+      (s, d) => {
+        const add = addSettlementItemCommand(s, d, { levelId, activeLayerId, spec });
+        // On a world map what the user draws stays when a generated world is accepted again.
+        return isWorld && levelId
+          ? Object.assign(userEditCommand(s, d, { levelId, ids: [add.itemId] }, add), {
+              itemId: add.itemId,
+            })
+          : add;
+      },
       (cmd) => ctx.setSelection([{ kind: 'settlement', id: cmd.itemId }]),
     );
 
@@ -149,7 +169,11 @@ export function useSettlementEditor(ctx: Ctx) {
       case 'street':
         return addItem({ kind: 'street', points, class: settings.streetClass });
       case 'river':
-        return addItem({ kind: 'river', points, width: settings.riverWidth });
+        return addItem({
+          kind: 'river',
+          points,
+          width: isWorld ? autoRiverWidth(points) : settings.riverWidth,
+        });
       case 'block':
         return addItem({ kind: 'block', points });
       case 'lot':
@@ -168,11 +192,24 @@ export function useSettlementEditor(ctx: Ctx) {
   };
 
   const onVertexMove = (id: string, index: number, to: [number, number]) =>
-    exec((s, d) => moveSettlementVertexCommand(s, d, { levelId, id, index, to }));
+    exec((s, d) => {
+      const river = isWorld && levelId ? riverOf(d, levelId, id) : undefined;
+      // A world river is redrawn: only that river changes.
+      if (river && levelId)
+        return redrawRiverCommand(s, d, {
+          levelId,
+          id,
+          points: river.points.map((p, n): [number, number] => (n === index ? to : p)),
+        });
+      return moveSettlementVertexCommand(s, d, { levelId, id, index, to });
+    });
 
   const onPatch = (patch: SettlementPatch) => {
     if (!ids.length) return;
-    exec((s, d) => setSettlementPropsCommand(s, d, { levelId, ids, patch }));
+    exec((s, d) => {
+      const edit = setSettlementPropsCommand(s, d, { levelId, ids, patch });
+      return isWorld && levelId ? userEditCommand(s, d, { levelId, ids }, edit) : edit;
+    });
   };
 
   return {

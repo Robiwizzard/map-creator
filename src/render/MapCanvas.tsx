@@ -150,6 +150,10 @@ interface Props {
   /** Active world terrain tool (world maps with terrain); omit for none. */
   worldTool?: WorldTool | null;
   onWorldEdit?: (edit: TerrainEdit) => void;
+  /** State / province brush stroke (world feature tools, ticket 50). */
+  onWorldRegion?: (dabs: Point[]) => void;
+  /** Click with the settlement or point-of-interest tool. */
+  onWorldPlace?: (point: Point) => void;
   onPlaceMarker?: (point: Point, mode: 'marker' | 'note') => void;
   /** Double-click on a marker that has a target (single click in View mode). */
   onOpenMarker?: (markerId: string) => void;
@@ -571,6 +575,8 @@ export function MapCanvas({
   onSettlementVertexMove,
   worldTool,
   onWorldEdit,
+  onWorldRegion,
+  onWorldPlace,
   onPlaceMarker,
   onOpenMarker,
   viewMode,
@@ -615,6 +621,8 @@ export function MapCanvas({
     onSettlementVertexMove,
     worldTool,
     onWorldEdit,
+    onWorldRegion,
+    onWorldPlace,
     onPlaceMarker,
     onOpenMarker,
     viewMode,
@@ -724,6 +732,8 @@ export function MapCanvas({
       onSettlementVertexMove,
       worldTool,
       onWorldEdit,
+      onWorldRegion,
+      onWorldPlace,
       onPlaceMarker,
       onOpenMarker,
       viewMode,
@@ -769,6 +779,8 @@ export function MapCanvas({
     onSettlementVertexMove,
     worldTool,
     onWorldEdit,
+    onWorldRegion,
+    onWorldPlace,
     onPlaceMarker,
     onOpenMarker,
     onPlace,
@@ -1145,6 +1157,8 @@ export function MapCanvas({
         coastVertexAt: (p, radius) =>
           nearestCoastVertex(collectSettlement(realLayers() ?? []).coasts, p, radius),
         onEdit: (edit) => latest.current.onWorldEdit?.(edit),
+        onRegion: (dabs) => latest.current.onWorldRegion?.(dabs),
+        onPlace: (p) => latest.current.onWorldPlace?.(p),
         capture: (id) => canvas.setPointerCapture(id),
         release: (id) => canvas.releasePointerCapture(id),
       });

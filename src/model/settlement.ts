@@ -76,6 +76,8 @@ export interface River {
   points: Pt[];
   width: number;
   visibility: Visibility;
+  /** World maps: drawn or changed by the user, so re-accepting a generated world keeps it. */
+  user?: boolean;
 }
 
 /** A coast or lake polygon. */
@@ -106,6 +108,8 @@ export interface SettlementLabel {
   /** Text height in cells. */
   size: number;
   visibility: Visibility;
+  /** World maps: written or changed by the user, so re-accepting a generated world keeps it. */
+  user?: boolean;
 }
 
 export interface SettlementContent {

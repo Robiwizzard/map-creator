@@ -1,3 +1,4 @@
+import type { SettlementSize } from '../generators/settlement/settlementStructure';
 import type { Layer, Visibility } from './types';
 
 /**
@@ -209,7 +210,7 @@ export interface PlainBurg {
   burg: number;
   name: string;
   pos: Pt;
-  size: string;
+  size: SettlementSize;
   capital: boolean;
   port: boolean;
 }

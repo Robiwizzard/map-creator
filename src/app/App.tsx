@@ -26,6 +26,15 @@ import { SettlementPanel } from './SettlementPanel';
 import { useSettlementEditor } from './useSettlementEditor';
 import { WorldPanel } from './WorldPanel';
 import { useWorldEditor } from './useWorldEditor';
+import {
+  createContinentMapForMarker,
+  createSettlementMapForMarker,
+} from '../generators/world/worldMarkerEdit';
+import {
+  worldDeleteBurgsAndItems,
+  worldMarkerPatchCommand,
+  worldMoveBurgsAndItems,
+} from './worldComposite';
 import { GeneratorPanel } from './GeneratorPanel';
 import { AreaPanel, type AreaPanelMode } from './AreaPanel';
 import {
@@ -368,6 +377,7 @@ export function App() {
     activeDoc?.kind === 'battlemap' && lightPlacing ? { mode: 'place' as const } : null;
   // Drop selected ids that no longer exist (deleted, undone, other level).
   const levelLayers = level?.layers;
+  const isWorld = activeDoc?.kind === 'world';
   const markersHidden = levelLayers?.some((l) => l.type === 'markers' && l.visible === false);
   const docMarkers = activeDoc?.markers;
   const pendingHere =
@@ -476,6 +486,7 @@ export function App() {
       setLightPlacing(false);
       setMarkerMode('off');
       setAreaMode('off');
+      worldEdit.reset();
     },
   });
   const worldEdit = useWorldEditor({
@@ -484,6 +495,7 @@ export function App() {
     levelId,
     hasTerrain: !!levelLayers?.some((l) => l.terrain),
     run,
+    setSelection,
     deactivateOthers: () => {
       setObjectMode('off');
       setFloorMode('off');
@@ -645,7 +657,12 @@ export function App() {
     const ids = markerIds();
     if (!activeId || !ids.length) return;
     void run((s) =>
-      runLayerCommand(s, activeId, (d) => setMarkerPropsCommand(s, d, { ids, patch })),
+      runLayerCommand(s, activeId, (d) =>
+        // A world burg's name is its label item and a panel edit protects it (ticket 50).
+        isWorld && levelId
+          ? worldMarkerPatchCommand(s, d, { levelId, ids, patch })
+          : setMarkerPropsCommand(s, d, { ids, patch }),
+      ),
     );
   };
   const onNoteText = (text: string) => {
@@ -660,6 +677,28 @@ export function App() {
     if (!activeId || !id) return;
     void run(async (s) => {
       await createChildMapFromMarkerInSession(s, activeId, id, { name, kind });
+    });
+  };
+  const onCreateContinentMap = () => {
+    const id = markerIds()[0];
+    if (!activeId || !id) return;
+    void run(async (s) => {
+      await createContinentMapForMarker(s, activeId, id);
+    });
+  };
+  const onCreateSettlementMap = () => {
+    const id = markerIds()[0];
+    if (!activeId || !id) return;
+    void run(async (s) => {
+      const r = await createSettlementMapForMarker(s, activeId, id, {
+        library: generatorLibrary,
+        commercialSafeOnly,
+        // View mode keeps the result; Edit mode previews it for re-roll / accept / cancel.
+        accept: viewMode,
+      });
+      if (!r) return;
+      if (r.pending) setPendingLazy(r.pending);
+      setActiveId(r.mapId);
     });
   };
   const onOpenMarker = (id: string) => {
@@ -742,9 +781,20 @@ export function App() {
         composeCommands(t('history.moveObjects'), [
           ...(ids.length ? [moveObjectsCommand(s, d, { levelId, ids, delta })] : []),
           ...(lIds.length ? [moveLightsCommand(s, d, { levelId, ids: lIds, delta })] : []),
-          ...(mIds.length ? [moveMarkersCommand(s, d, { ids: mIds, delta })] : []),
           ...(nIds.length ? [moveNotesCommand(s, d, { levelId, ids: nIds, delta })] : []),
-          ...(sIds.length ? [moveSettlementItemsCommand(s, d, { levelId, ids: sIds, delta })] : []),
+          ...(isWorld && levelId
+            ? worldMoveBurgsAndItems(s, d, {
+                levelId,
+                markerIds: mIds,
+                settlementIds: sIds,
+                delta,
+              })
+            : [
+                ...(mIds.length ? [moveMarkersCommand(s, d, { ids: mIds, delta })] : []),
+                ...(sIds.length
+                  ? [moveSettlementItemsCommand(s, d, { levelId, ids: sIds, delta })]
+                  : []),
+              ]),
         ]),
       ),
     );
@@ -776,9 +826,15 @@ export function App() {
             ...(ids.length ? [deleteObjectsCommand(s, d, { levelId, ids })] : []),
             ...(lIds.length ? [deleteLightsCommand(s, d, { levelId, ids: lIds })] : []),
             ...(wallIds.length ? [deleteWallsCommand(s, d, { levelId, wallIds })] : []),
-            ...(mIds.length ? [deleteMarkersCommand(s, d, { ids: mIds })] : []),
             ...(nIds.length ? [deleteNotesCommand(s, d, { levelId, ids: nIds })] : []),
-            ...(sIds.length ? [deleteSettlementItemsCommand(s, d, { levelId, ids: sIds })] : []),
+            ...(isWorld && levelId
+              ? worldDeleteBurgsAndItems(s, d, { levelId, markerIds: mIds, settlementIds: sIds })
+              : [
+                  ...(mIds.length ? [deleteMarkersCommand(s, d, { ids: mIds })] : []),
+                  ...(sIds.length
+                    ? [deleteSettlementItemsCommand(s, d, { levelId, ids: sIds })]
+                    : []),
+                ]),
           ];
           setSelection([]);
           return composeCommands(t('history.deleteSelection'), cmds);
@@ -1176,14 +1232,23 @@ export function App() {
               />
             )}
             {!viewMode && activeDoc?.kind === 'world' && levelLayers?.some((l) => l.terrain) && (
-              <WorldPanel
-                mode={worldEdit.mode}
-                radius={worldEdit.radius}
-                strength={worldEdit.strength}
-                onMode={worldEdit.onMode}
-                onRadius={worldEdit.onRadius}
-                onStrength={worldEdit.onStrength}
-              />
+              <>
+                <WorldPanel
+                  editor={worldEdit}
+                  states={levelLayers.find((l) => l.terrain)?.terrain?.stateList ?? []}
+                  provinces={levelLayers.find((l) => l.terrain)?.terrain?.provinceList ?? []}
+                />
+                <SettlementPanel
+                  title={t('world.edit.features')}
+                  modes={['river', 'label']}
+                  mode={settle.panelMode}
+                  settings={settle.settings}
+                  selected={settle.selected}
+                  onMode={settle.onMode}
+                  onSettings={settle.onSettings}
+                  onPatch={settle.onPatch}
+                />
+              </>
             )}
             {!viewMode && activeDoc?.kind === 'battlemap' && (
               <LightPanel
@@ -1280,6 +1345,8 @@ export function App() {
                 }}
                 onPatch={onMarkerPatch}
                 onCreateChild={onCreateChildFromMarker}
+                onCreateContinentMap={isWorld ? onCreateContinentMap : undefined}
+                onCreateSettlementMap={isWorld ? onCreateSettlementMap : undefined}
                 onNoteText={onNoteText}
               />
             )}
@@ -1425,6 +1492,8 @@ export function App() {
               onSettlementVertexMove={settle.onVertexMove}
               worldTool={viewMode ? null : worldEdit.tool}
               onWorldEdit={worldEdit.onEdit}
+              onWorldRegion={worldEdit.onRegion}
+              onWorldPlace={worldEdit.onPlace}
               onPlaceMarker={onPlaceMarker}
               onOpenMarker={onOpenMarker}
               onPlace={onPlace}

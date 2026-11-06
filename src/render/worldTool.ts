@@ -1,6 +1,6 @@
 import type { Graphics } from 'pixi.js';
 import type { Point } from '../editor/grid';
-import type { WorldTool } from '../editor/worldTools';
+import { isFeatureMode, type WorldTool } from '../editor/worldTools';
 import { TerrainEditor, type Brush, type TerrainEdit } from '../generators/world/worldEdit';
 import { decodeTerrain, type TerrainData } from '../model/world';
 import { cellColor } from './worldGraphics';
@@ -19,6 +19,10 @@ export interface WorldPointerEnv {
   /** The coastline vertex nearest to a point, if one is within `radius`. */
   coastVertexAt: (p: Point, radius: number) => Point | null;
   onEdit: (edit: TerrainEdit) => void;
+  /** State / province brush stroke finished: the dab centres. */
+  onRegion: (dabs: Point[]) => void;
+  /** Settlement or point-of-interest tool: a click. */
+  onPlace: (p: Point) => void;
   capture: (pointerId: number) => void;
   release: (pointerId: number) => void;
 }
@@ -29,7 +33,7 @@ export interface WorldPointerEnv {
  * coastline vertex. Nothing is written to the map until the pointer is released.
  */
 export function createWorldPointer(env: WorldPointerEnv) {
-  let stroke: { editor: TerrainEditor; brush: Brush; dabs: Point[] } | null = null;
+  let stroke: { editor: TerrainEditor | null; brush: Brush; dabs: Point[] } | null = null;
   let drag: { from: Point; to: Point } | null = null;
   let hover: Point | null = null;
 
@@ -39,7 +43,7 @@ export function createWorldPointer(env: WorldPointerEnv) {
     const tool = env.tool();
     const px = 1 / env.scale();
     if (!tool) return;
-    if (stroke) {
+    if (stroke?.editor) {
       const { editor } = stroke;
       const t = editor.terrain;
       const d = decodeTerrain(t);
@@ -65,7 +69,12 @@ export function createWorldPointer(env: WorldPointerEnv) {
         const v = env.coastVertexAt(hover, 10 * px);
         if (v) g.circle(v[0], v[1], 5 * px).stroke({ width: 2 * px, color: HANDLE_COLOR });
       }
+    } else if (hover && (tool.mode === 'burg' || tool.mode === 'poi')) {
+      g.circle(hover[0], hover[1], 6 * px).stroke({ width: 2 * px, color: HANDLE_COLOR });
     } else if (hover) {
+      if (stroke && tool.mode === 'border')
+        for (const d of stroke.dabs)
+          g.circle(d[0], d[1], tool.radius).fill({ color: HANDLE_COLOR, alpha: 0.12 });
       g.circle(hover[0], hover[1], tool.radius).stroke({
         width: 1.5 * px,
         color: RING_COLOR,
@@ -87,7 +96,7 @@ export function createWorldPointer(env: WorldPointerEnv) {
     // Dabs overlap, but are not stacked on every pixel of movement.
     if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < stroke.brush.radius * 0.3) return;
     stroke.dabs.push(p);
-    stroke.editor.dab(stroke.brush, p[0], p[1]);
+    stroke.editor?.dab(stroke.brush, p[0], p[1]);
   };
 
   return {
@@ -102,7 +111,16 @@ export function createWorldPointer(env: WorldPointerEnv) {
         const v = env.coastVertexAt(p, 10 / env.scale());
         if (!v) return true;
         drag = { from: v, to: v };
-      } else {
+      } else if (tool.mode === 'burg' || tool.mode === 'poi') {
+        env.onPlace(p);
+        hover = p;
+        draw();
+        return true;
+      } else if (tool.mode === 'border') {
+        const brush: Brush = { op: 'land', radius: tool.radius, strength: tool.strength };
+        stroke = { editor: null, brush, dabs: [] };
+        dabTo(p);
+      } else if (!isFeatureMode(tool.mode)) {
         const brush: Brush = { op: tool.mode, radius: tool.radius, strength: tool.strength };
         stroke = { editor: new TerrainEditor(terrain), brush, dabs: [] };
         dabTo(p);
@@ -129,7 +147,8 @@ export function createWorldPointer(env: WorldPointerEnv) {
       stroke = null;
       drag = null;
       draw();
-      if (done.stroke?.dabs.length)
+      if (done.stroke?.dabs.length && !done.stroke.editor) env.onRegion(done.stroke.dabs);
+      else if (done.stroke?.dabs.length)
         env.onEdit({ kind: 'brush', brush: done.stroke.brush, dabs: done.stroke.dabs });
       else if (done.drag) env.onEdit({ kind: 'vertex', from: done.drag.from, to: done.drag.to });
       return true;

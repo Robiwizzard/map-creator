@@ -19,6 +19,10 @@ interface Props {
   onMode: (mode: MarkerMode) => void;
   onPatch: (patch: MarkerPatch) => void;
   onCreateChild: (name: string, kind: MapKind) => void;
+  /** World maps: "Create continent map…" (an empty linked continent map) for the selected marker. */
+  onCreateContinentMap?: () => void;
+  /** World maps: "Create settlement map…" (size rule + lazy flow) for the selected settlement marker. */
+  onCreateSettlementMap?: () => void;
   onNoteText: (text: string) => void;
 }
 
@@ -142,6 +146,14 @@ export function MarkerPanel(p: Props) {
               >
                 {t('project.create')}
               </button>
+            </div>
+          )}
+          {p.selectedMarkers.length === 1 && p.onCreateContinentMap && !first.target && (
+            <div className="floor-row">
+              <button onClick={p.onCreateContinentMap}>{t('world.link.continent')}</button>
+              {first.size && p.onCreateSettlementMap && (
+                <button onClick={p.onCreateSettlementMap}>{t('world.link.settlement')}</button>
+              )}
             </div>
           )}
           {p.selectedMarkers.every((m) => m.lazy?.generator === 'settlement') ? (

@@ -59,3 +59,10 @@
 
 - **Re-routed rivers may climb.** A river whose course an edit touched is re-routed from the cell before the first edited cell; climbing over newly raised terrain is only cost-penalised, so the river may cross a new ridge rather than pool into a new lake. The route stops at the river's own old course below the edit (the rest of the old course is kept, so confluences below survive) or at another river. A river left ending on dry land (its trunk was moved or dropped) is carried on from its end.
 - **Biome of a restored cell.** A cell lowered to sea and then raised again takes the majority biome of its neighbours, not the biome it had before.
+
+## Ticket 50: world editing II
+
+- **User work survives re-accepting a world.** Rivers and labels carry `user: true` once the user draws or changes them (add, redraw, move, text, size); burg markers are kept when they were placed by the user (no `burg` id), or are generated burgs that were moved, renamed (`edited`), linked, given a note or a settlement, or have a label item (`labelId`). Everything else generated is replaced; a kept generated burg's id is not added again. No warning dialog.
+- **Burg label.** A burg placed by the tool is a marker (`size`, empty `label`) plus a label item on the labels layer (`labelId` on the marker); moving, renaming and deleting change both in one command. Generated burgs have no label item (the marker label is the name).
+- **Borders** are derived from the per-cell states/provinces (`deriveBorders`); a brush rewrites only the borders that changed (matched by edge set). Region commands undo only the cells they wrote.
+- **Create settlement map** sets a lazy `settlement` spec with the marker's size and uses the ticket 41 flow; a marker linked by hand is refused. Not done: creating new states/provinces (only repaint and rename).

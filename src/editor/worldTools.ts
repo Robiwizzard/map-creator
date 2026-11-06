@@ -1,8 +1,21 @@
 import { BRUSH_OPS, type BrushOp } from '../generators/world/worldEdit';
 
 /** World terrain tools (ticket 49): the heightmap and land/sea brushes, and the coastline vertex editor. */
-export type WorldToolMode = BrushOp | 'coast';
-export const WORLD_TOOL_MODES: readonly WorldToolMode[] = [...BRUSH_OPS, 'coast'];
+export type TerrainToolMode = BrushOp | 'coast';
+export const TERRAIN_TOOL_MODES: readonly TerrainToolMode[] = [...BRUSH_OPS, 'coast'];
+
+/** World feature tools (ticket 50): the state / province brush, and placing settlements and points of interest. Rivers and labels use the settlement tools. */
+export type FeatureToolMode = 'border' | 'burg' | 'poi';
+export const FEATURE_TOOL_MODES: readonly FeatureToolMode[] = ['border', 'burg', 'poi'];
+
+export type WorldToolMode = TerrainToolMode | FeatureToolMode;
+export const WORLD_TOOL_MODES: readonly WorldToolMode[] = [
+  ...TERRAIN_TOOL_MODES,
+  ...FEATURE_TOOL_MODES,
+];
+
+export const isFeatureMode = (m: WorldToolMode): m is FeatureToolMode =>
+  (FEATURE_TOOL_MODES as readonly string[]).includes(m);
 
 export interface WorldTool {
   mode: WorldToolMode;
