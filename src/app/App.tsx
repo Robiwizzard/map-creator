@@ -46,6 +46,7 @@ import {
 import '../generators/battlemap/furnishRoom';
 import '../generators/battlemap/buildingLayout';
 import '../generators/battlemap/dungeon';
+import '../generators/battlemap/cave';
 import '../generators/battlemap/outdoorScatter';
 import '../generators/settlement/villageLayout';
 import '../generators/settlement/settlementStructure';

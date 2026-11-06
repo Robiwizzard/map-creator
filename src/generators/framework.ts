@@ -187,7 +187,7 @@ const ALLOWED_LAYERS: Partial<Record<LayerType, LayerType[]>> = {
   objects: ['objects', 'symbols', 'custom'],
   symbols: ['objects', 'symbols', 'custom'],
   walls: ['walls', 'custom'],
-  floor: ['floor'],
+  floor: ['floor', 'custom'],
   lights: ['lights', 'custom'],
 };
 
