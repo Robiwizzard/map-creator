@@ -30,6 +30,7 @@ Source: D:\Projects\ai-help\map-creator-plan.md
 - Approve the ticket 46 AC3 exception: rivers may end at the map edge, as in Azgaar's generator (up to ~17 % of rivers on taklamakan/mediterranean; see docs/decisions.md, "Map-edge river endings").
 - Approve the ticket 51 AC3 exception: "major rivers" copied to a continent are chosen by stored river width (>= 0.08 cells), not by flux, because flux is not stored on world maps (see docs/decisions.md, ticket 51). The alternative is to store flux on generated rivers.
 - Approve the ticket 53 AC2 exception: the marker's biome reaches the child generator for camps, clearings and village battlemaps only; cave, ruins (dungeon) and town (settlement-structure) generators have no biome input, so the biome is dropped (see docs/decisions.md, ticket 53). The alternative is to add a biome input to those generators.
+- Approve the ticket 54 AC2 exception: the six shipped name lists (`content/names/*.json`) are hand-compiled by the implementing agent from general knowledge of historical and traditional names, not taken from named public-domain works, as the AC says. Decide whether that is acceptable or whether named public-domain sources must be used instead (see docs/decisions.md, ticket 54; docs/licenses/names.md).
 - Decide on Windows code signing (optional, §8, ticket 62).
 
 ## Ticket author decisions (veto if wrong)

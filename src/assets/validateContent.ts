@@ -48,6 +48,8 @@ export interface ContentSource {
   permissionExists(ref: string): boolean;
 }
 
+/** Folders under content/ that hold data, not asset packs (no manifest or license file needed). */
+export const NON_PACK_DIRS: readonly string[] = ['names'];
 const LICENSE_FILE = /^licen[sc]e(\.(txt|md))?$/i;
 const isImage = (f: string): boolean =>
   (IMAGE_EXTENSIONS as readonly string[]).includes(f.slice(f.lastIndexOf('.') + 1).toLowerCase());
@@ -59,7 +61,12 @@ export function validateContent(src: ContentSource): ContentIssue[] {
     issues.push({ code, path, message });
   };
   const fileSet = new Set(src.files);
-  const packs = new Set(src.files.filter((f) => f.includes('/')).map((f) => f.split('/')[0]));
+  const packs = new Set(
+    src.files
+      .filter((f) => f.includes('/'))
+      .map((f) => f.split('/')[0])
+      .filter((d) => !NON_PACK_DIRS.includes(d)),
+  );
   const refs = new Map<string, number>();
 
   for (const pack of [...packs].sort()) {

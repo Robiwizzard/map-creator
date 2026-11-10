@@ -86,6 +86,23 @@ describe('validateContent', () => {
   });
 });
 
+describe('data folders', () => {
+  it('content/names is not treated as an asset pack, other folders still are', () => {
+    const ok = validateContent({
+      files: ['names/nordic.json'],
+      readText: () => '{}',
+      permissionExists: () => false,
+    });
+    expect(ok).toEqual([]);
+    const bad = validateContent({
+      files: ['other/nordic.json'],
+      readText: () => '{}',
+      permissionExists: () => false,
+    });
+    expect(bad.map((i) => i.code)).toContain('noManifest');
+  });
+});
+
 describe('manifest optional fields', () => {
   it('parses commercialUse, permissionRef and notes', () => {
     const r = parseManifest(
