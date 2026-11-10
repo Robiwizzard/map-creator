@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
-import { readFile } from '@tauri-apps/plugin-fs';
+import {
+  canPickProjectFolder,
+  pickFile,
+  pickProjectFolder,
+  type PickedProjectFolder,
+} from './pickFiles';
 import { t } from '../i18n';
 import { MapCanvas } from '../render/MapCanvas';
 import { MapTree } from './MapTree';
@@ -168,6 +173,7 @@ import {
 import { Autosaver } from '../model/autosave';
 import { takeSnapshot } from '../model/snapshot';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isTauri } from '@tauri-apps/api/core';
 import { clearLastProject, getLastProject, setLastProject } from '../model/lastProject';
 import type { Grid, VaultConfig, Visibility } from '../model/types';
 import { ProjectSession, createProject, openProject } from '../model/projectIO';
@@ -194,7 +200,10 @@ export function App() {
       cancelled = true;
     };
   }, [assetStore, assetRev]);
-  const [lastPath, setLastPath] = useState<string | null>(() => getLastProject(localStorage));
+  const [lastPath, setLastPath] = useState<string | null>(() =>
+    // Only the desktop app can reopen a project from its saved folder path.
+    isTauri() ? getLastProject(localStorage) : null,
+  );
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [message, setMessage] = useState<string | null>(null);
@@ -225,15 +234,18 @@ export function App() {
   const [viewMode, setViewMode] = useState(false);
   const [playerView, setPlayerView] = useState(false);
 
-  const show = useCallback((session: ProjectSession, path: string) => {
-    setLastProject(localStorage, path);
+  /** `reopenable`: `path` is a real folder path (desktop app), so "reopen last" can use it. */
+  const show = useCallback((session: ProjectSession, path: string, reopenable = true) => {
+    if (reopenable) {
+      setLastProject(localStorage, path);
+      setLastPath(path);
+    }
     setOpened((prev) => {
       prev?.autosaver.dispose();
       return { session, path, autosaver: new Autosaver(session) };
     });
     setActiveId(session.project.rootMap);
     setPendingLazy(null);
-    setLastPath(path);
     setMessage(null);
   }, []);
 
@@ -252,16 +264,39 @@ export function App() {
     [show],
   );
 
+  /** Ask for a project folder: a Tauri dialog in the desktop app, the browser's picker otherwise. */
+  const pickFolder = async (): Promise<PickedProjectFolder | null> => {
+    if (!canPickProjectFolder()) {
+      setMessage(t('project.error.desktopOnly'));
+      return null;
+    }
+    try {
+      return await pickProjectFolder();
+    } catch (e) {
+      fail(e);
+      return null;
+    }
+  };
+
   const onOpen = async () => {
-    const path = await open({ directory: true });
-    if (typeof path === 'string') await openAt(path);
+    const picked = await pickFolder();
+    if (!picked) return;
+    try {
+      show(await openProject(picked.store), picked.label, picked.reopenable);
+    } catch (e) {
+      fail(e);
+    }
   };
 
   const onCreate = async () => {
-    const path = await open({ directory: true });
-    if (typeof path !== 'string' || !name.trim()) return;
+    if (!name.trim()) {
+      setMessage(t('project.error.nameRequired'));
+      return;
+    }
+    const picked = await pickFolder();
+    if (!picked) return;
     try {
-      show(await createProject(createTauriStore(path), name.trim()), path);
+      show(await createProject(picked.store, name.trim()), picked.label, picked.reopenable);
       setNaming(false);
       setName('');
     } catch (e) {
@@ -309,6 +344,11 @@ export function App() {
     });
   };
   const onPickVault = async () => {
+    // The vault is stored as a folder path, which a browser tab cannot reach.
+    if (!isTauri()) {
+      setMessage(t('vault.error.desktopOnly'));
+      return null;
+    }
     const path = await open({ directory: true });
     return typeof path === 'string' ? path : null;
   };
@@ -319,13 +359,12 @@ export function App() {
 
   const onImportBackground = async () => {
     if (!activeId) return;
-    const path = await open({
-      filters: [{ name: t('background.import'), extensions: ['png', 'jpg', 'jpeg'] }],
+    const file = await pickFile(t('background.import'), ['png', 'jpg', 'jpeg']).catch((e) => {
+      fail(e);
+      return null;
     });
-    if (typeof path !== 'string') return;
-    await run(async (s) => {
-      await importBackgroundInSession(s, activeId, path, await readFile(path));
-    });
+    if (!file) return;
+    await run((s) => importBackgroundInSession(s, activeId, file.name, file.data));
   };
   const onScaleBackground = (w: number) => {
     if (activeId) void run((s) => scaleBackgroundInSession(s, activeId, w));
@@ -922,12 +961,14 @@ export function App() {
     const flush = () => void autosaver.flush().catch(() => undefined);
     window.addEventListener('beforeunload', flush);
     let unlisten: (() => void) | undefined;
-    getCurrentWindow()
-      .onCloseRequested(async () => {
-        await autosaver.flush().catch(() => undefined);
-      })
-      .then((fn) => (unlisten = fn))
-      .catch(() => undefined);
+    if (isTauri()) {
+      getCurrentWindow()
+        .onCloseRequested(async () => {
+          await autosaver.flush().catch(() => undefined);
+        })
+        .then((fn) => (unlisten = fn))
+        .catch(() => undefined);
+    }
     return () => {
       off();
       window.removeEventListener('beforeunload', flush);
@@ -974,6 +1015,10 @@ export function App() {
 
   const onExportObsidian = async () => {
     if (!opened || !activeDoc || !assetLibrary) return;
+    if (!isTauri() && opened.session.project.vault?.path.trim()) {
+      setMessage(t('vault.error.desktopOnly'));
+      return;
+    }
     try {
       const { exportLeafletNote, notesTarget } = await import('../export/leafletNote');
       const { rasterizeScene } = await import('../export/pngRaster');

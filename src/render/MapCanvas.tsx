@@ -845,11 +845,12 @@ export function MapCanvas({
     let offEvents: (() => void) | undefined;
 
     const init = app.init({ resizeTo: el, background: '#e8dcc0', antialias: true }).then(() => {
-      ready = true;
       if (cancelled) {
+        // Unmounted before init finished: destroy here; the cleanup below then has nothing to do.
         app.destroy(true);
         return;
       }
+      ready = true;
       el.appendChild(app.canvas);
       const world = new Container();
       const gridGfx = new Graphics();
@@ -911,8 +912,9 @@ export function MapCanvas({
         const g = latest.current.grid;
         const tex = (a: LibraryAsset, f: string) => getTexture.current(a, f);
         const as = latest.current.assets;
-        belowFloor.addChild(...buildFloor(latest.current.belowLayers, g, as, tex));
-        floor.addChild(...buildFloor(latest.current.layers, g, as, tex));
+        // Not `addChild(...list)`: Pixi throws when the list is empty (a map with no floor yet).
+        for (const c of buildFloor(latest.current.belowLayers, g, as, tex)) belowFloor.addChild(c);
+        for (const c of buildFloor(latest.current.layers, g, as, tex)) floor.addChild(c);
         settlementLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
         worldLayer.removeChildren().forEach((c) => disposeWorld(c as Container));
         // World maps draw their own terrain, water, borders, roads and labels (ticket 48).

@@ -73,14 +73,27 @@ body,
 .tree-node.active {
   font-weight: bold;
 }
+/* Fixed width and its own scrollbar: without them a wide panel (the asset grid) stretches the
+   column over the whole window and the map canvas gets no room. */
 .sidebar-column {
   display: flex;
   flex-direction: column;
+  flex: none;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: 50%;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: #3a342c;
   color: #f1e7d0;
 }
+.sidebar-column > * {
+  flex: none;
+  min-width: 0;
+}
 .sidebar-column .sidebar {
-  flex: 1;
+  width: auto;
+  overflow: visible;
 }
 .grid-settings {
   display: flex;

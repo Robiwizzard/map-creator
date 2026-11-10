@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { open } from '@tauri-apps/plugin-dialog';
-import { readDir, readFile } from '@tauri-apps/plugin-fs';
+import { pickFolderFiles } from './pickFiles';
 import { t } from '../i18n';
 import { ASSET_CATEGORIES, type AssetCategory, type AssetEntry } from '../assets/manifest';
 import {
@@ -155,12 +154,8 @@ export function AssetImportPanel({ store, library, onChanged }: Props) {
       return;
     }
     try {
-      const folder = await open({ directory: true });
-      if (typeof folder !== 'string') return;
-      const sep = folder.replace(/[\\/]+$/, '');
-      const names = (await readDir(folder)).filter((e) => e.isFile && /\.png$/i.test(e.name));
-      const files = [];
-      for (const n of names) files.push({ name: n.name, data: await readFile(`${sep}/${n.name}`) });
+      const files = await pickFolderFiles(['png']);
+      if (!files) return;
       const res = await importPack(store, files, {
         pack,
         pxPerCell: num(pxPerCell, DEFAULT_PX_PER_CELL),
